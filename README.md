@@ -57,10 +57,13 @@ or paste), then press **Transform**:
 * "change my cat's skin to green"
 * "give it a wizard hat and a long blue robe", "make it a robot", "a bit smaller, please"
 
-You can also just say it in the chat (`turn my pet into a pirate captain`, or `/pet …`). The pet changes live; **Undo** goes back (10 steps), **Default cat** resets, and the
+You can also just say it in the chat, in your own words (`turn my pet into a pirate captain`, `can you be a ghost?`, `walk like you're underwater`, or `/pet …`): the assistant behind the pet is the same one you
+talk to about anything else, and it can change its own body. It changes the **anatomy**, not just the colours (a mermaid has a tail and no legs, a ghost hovers, a penguin has flippers and waddles), and the
+**animation** too: how it walks (walk, hop, glide, float, waddle), how fast it moves, how much it bounces, sways or swishes its tail. If a request is truly ambiguous, or it is unsure how to build or animate
+something, it asks you one short question in the chat first (your next message is the answer; "never mind" drops it). The pet changes live; **Undo** goes back (10 steps), **Default cat** resets, and the
 ready-made pets (Mermaid, Robot, Wizard, Green cat) work with no AI at all. Without an AI, a plain recolour ("make my cat purple") still works.
 
-How it works: a pet's look is a small piece of data (a *pet spec*: colours, extra or replaced voxel shapes per body part, parts to hide, a size). The connected AI
+How it works: a pet's look is a small piece of data (a *pet spec*: colours, extra or replaced voxel shapes per body part, parts to hide, a size, and a motion style). The connected AI
 writes that JSON from your words and pictures, DeskPet validates it strictly (known parts only, hex colours only, size limits; the AI is told what is wrong and tries again),
 and only a valid spec is drawn. It is saved in `pet.json` in the data folder and survives restarts. Pictures need a vision-capable model (not the `command` provider and not DeepSeek's text-only model); they are scaled down, sent for that one request, and never stored. Designs take 5 to 90 seconds depending on the model; bigger models draw better. Edit
 `assets/pets/*.json` to see the format, or write your own and drop it in that folder.

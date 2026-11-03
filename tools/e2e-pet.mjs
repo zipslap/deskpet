@@ -107,6 +107,22 @@ try {
   const bubbles = await chat.eval(`[...document.querySelectorAll('#log li')].map((l) => l.textContent)`)
   ok(bubbles.some((b) => /Your pet is now "Chat cat"/.test(b)), 'the chat reports it', JSON.stringify(bubbles.slice(-3)))
 
+  // the designer asks a question when unsure; the user's next chat message is the answer, then it designs
+  const sendChat = async (text) => {
+    await chat.eval(`(() => { const i = document.getElementById('input'); i.value = ''; i.focus() })()`)
+    await chat.send('Input.insertText', { text })
+    await chat.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' })
+  }
+  setFake({ mode: 'ok', delayMs: 5, reply: JSON.stringify({ ask: 'Which one do you mean?', options: ['the plumber', 'the mushroom'] }) })
+  await sendChat('turn my pet into the thing from that game')
+  ok(await waitFor(async () => (await chat.eval(`[...document.querySelectorAll('#log li')].map((l) => l.textContent)`)).some((b) => /Quick question[^]*Which one do you mean\?[^]*the plumber/.test(b)), 20000), 'an unsure designer asks the user a question in the chat')
+  ok((await skin()) === 'Chat cat', 'the look is unchanged while the question is open', await skin())
+  const before = calls().length
+  setFake({ mode: 'ok', delayMs: 5, reply: JSON.stringify({ name: 'Chat cat', note: 'Plumber it is.', palette: { fur: '#aa44cc' }, motion: { gait: 'hop' } }) })
+  await sendChat('the plumber')
+  ok(await waitFor(async () => calls().length > before, 20000) && calls().at(-1).stdin.includes('My answer: the plumber'), 'the next message is sent to the designer as the answer, not to the chat assistant', calls().at(-1)?.stdin.slice(0, 200))
+  ok(await waitFor(async () => /Plumber it is/.test(await msg()), 20000), 'and the pet is then designed', await msg())
+
   // persistence
   await quit()
   await boot(settings)

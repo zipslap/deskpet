@@ -14,6 +14,8 @@ import { loadConversation, loadPrefs, saveHistory, savePrefs, type Prefs } from 
 import { loadSettings, type Settings } from '../services/memory/settings'
 import { loadPresets, PetStore, type PetPreset } from '../services/memory/pet-store'
 import { designPet, designerSystemPrompt } from '../services/ai/pet-designer'
+import { PetChangeProvider } from '../services/ai/pet-change'
+import type { ChatTurn } from '../services/ai/provider'
 import { KeyStore, type Cipher } from '../services/ai/key-store'
 import { quickRecolour, type PetSpec } from '../shared/cat3d/pet-spec'
 import { EMPTY_PET_UI, parsePetAction, parsePetDesignRequest, type PetImage, type PetUiState } from '../shared/pet-types'
@@ -109,6 +111,8 @@ let petStore: PetStore | null = null
 let keyStore: KeyStore | null = null
 let petPresets: PetPreset[] = []
 let petBusy = false
+/** The designer asked the user a question: their next message is the answer (see designPetLook). */
+let petPending: { text: string; history: ChatTurn[]; asked: number } | null = null
 let petAbort: AbortController | null = null
 let petMessage = { text: '', error: false }
 let sayBinOverride: string | undefined
@@ -352,12 +356,15 @@ function applyPet(spec: PetSpec | null, message: string): void {
  * Restyle the pet from a description and optional pictures. With an AI connected the AI writes the design (validated before it is
  * used); without one only a plain recolour ("make my cat green") works. `fromChat` also reports in the chat transcript.
  */
-async function designPetLook(text: string, images: PetImage[], fromChat: boolean): Promise<void> {
+async function designPetLook(text: string, images: PetImage[], fromChat: boolean, fresh = false): Promise<void> {
   const say = (m: string, error = false): void => {
     setPetMessage(m, error)
     if (fromChat) session?.notice(m, error)
   }
   if (petBusy) return say('Still working on the last change. One moment.', true)
+  // a question from the designer is waiting: this text is the answer to it (the pictures, if any, were sent with the first request)
+  const answering = fresh ? null : petPending
+  petPending = null
   if (settingsRef?.cat.view !== 'figure') return say('Custom pets need the standing figure view: set "cat.view": "figure" in settings.json.', true)
   if (!usingAi || !providerInfo) {
     const r = quickRecolour(text, petStore?.current ?? null)
@@ -379,10 +386,23 @@ async function designPetLook(text: string, images: PetImage[], fromChat: boolean
       effort: () => undefined,
       systemPrompt: () => designerSystemPrompt(petStore?.current ?? null, petPresets)
     })
-    const r = await designPet({ provider: designer, instructions: text, images, signal: petAbort.signal })
+    const r = await designPet({
+      provider: designer,
+      instructions: text,
+      images: answering ? [] : images,
+      signal: petAbort.signal,
+      ...(answering ? { history: answering.history, asked: answering.asked } : {})
+    })
     designer.dispose?.()
     if ('error' in r) say(r.error, true)
-    else {
+    else if ('question' in r) {
+      petPending = { text: answering?.text ?? text, history: r.history, asked: (answering?.asked ?? 0) + 1 }
+      const choices = r.options.length ? `\n${r.options.map((o) => `• ${o}`).join('\n')}\n(or tell me something else)` : ''
+      const msg = `Quick question before I redesign: ${r.question}${choices}`
+      setPetMessage(r.question)
+      session?.notice(msg)
+      if (chat && !chat.isOpen) chat.open()
+    } else {
       applyPet(r.spec, r.note ? `${r.spec.name}: ${r.note}` : `Done: ${r.spec.name}.`)
       if (fromChat) session?.notice(`Your pet is now "${r.spec.name}". ${r.note}`.trim())
     }
@@ -456,8 +476,9 @@ function runCommand(cmd: ChatCommand): void {
       session.clear()
       return session.notice('Started a fresh conversation. Your saved memory is still available.')
     case 'pet':
+      petPending = null
       if (!cmd.text) return showPetDrawer()
-      return void designPetLook(cmd.text, [], true)
+      return void designPetLook(cmd.text, [], true, true)
     case 'help':
       return session.notice(helpText(modelChoices, providerInfo?.hasEffort === true))
     case 'bad':
@@ -623,6 +644,14 @@ function registerIpc(): void {
       if (providerInfo && !providerInfo.hasVision) return void session?.notice(`${providerInfo.service} cannot look at screenshots. Pick another provider to share your screen (see the README).`, true)
       return void sendWithScreen(cmd?.kind === 'look' ? cmd.question : text, text)
     }
+    if (petPending && !petBusy && !text.startsWith('/')) {
+      // answering the designer's question (plain "never mind" drops it)
+      if (/^(?:never ?mind|cancel|forget it|skip|stop)\W*$/i.test(text)) {
+        petPending = null
+        return void session?.notice('OK, leaving my look as it is.')
+      }
+      return void designPetLook(text, [], true)
+    }
     if (cmd && usingAi) return void runCommand(cmd) // the mock keeps its own /slow, /fail... commands
     if (cmd && (cmd.kind === 'new' || cmd.kind === 'help' || cmd.kind === 'bad' || cmd.kind === 'pet')) return void runCommand(cmd)
     log('chat-send', { result: session?.send(text) })
@@ -665,7 +694,10 @@ function registerIpc(): void {
       if (win && !win.isDestroyed()) win.webContents.send(Channels.petSpec, petStore.current)
       return setPetMessage(`Back to: ${petName()}.`)
     }
-    if (a.kind === 'reset') return applyPet(null, 'Back to the default cat.')
+    if (a.kind === 'reset') {
+      petPending = null
+      return applyPet(null, 'Back to the default cat.')
+    }
     const preset = petPresets.find((p) => p.id === a.id)
     if (preset) applyPet(preset.spec, `Done: ${preset.spec.name}.`)
   })
@@ -990,7 +1022,7 @@ app.whenReady().then(() => {
     effort: () => (effort === 'auto' ? undefined : effort),
     // re-read on every message, so a memory saved here (or edited by hand) is seen straight away
     systemPrompt: (info) =>
-      buildSystemPrompt({ memory: memoryOn ? readMemory(memoryDir) : '', memoryWrite: memoryWrite && !info.screen, screen: info.screen, persona: settings.ai.persona, spoken: spokenTurn })
+      buildSystemPrompt({ memory: memoryOn ? readMemory(memoryDir) : '', memoryWrite: memoryWrite && !info.screen, screen: info.screen, persona: settings.ai.persona, spoken: spokenTurn, petChange: real && !info.screen && settings.cat.view === 'figure' })
   })
   // Folds the older part of a very long conversation into a short summary (a cheap, tool-less call to the same service).
   const summaryProvider = real && settings.memory.summarize
@@ -1029,6 +1061,8 @@ app.whenReady().then(() => {
         }
       })
     : baseProvider
+  // the assistant can restyle or re-animate its own body: a <pet-change> block at the end of a reply goes to the pet designer
+  if (real && settings.cat.view === 'figure') provider = new PetChangeProvider(provider, (instruction) => void designPetLook(instruction, [], true, true))
   assistantLabel = assistantText()
   log('assistant', { provider: settings.ai.provider, model: real ? model : null, memory: memoryOn, memoryWrite })
   session = new ChatSession(provider, {

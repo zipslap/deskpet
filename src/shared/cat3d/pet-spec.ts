@@ -36,6 +36,29 @@ export interface PartEdit {
   replace: boolean
   shapes: SpecShape[]
 }
+/** How the pet moves. `gait` changes the shape of the walk; the numbers scale the default motion (1 = as the default cat). */
+export const GAITS = ['walk', 'hop', 'glide', 'float', 'waddle'] as const
+export type Gait = (typeof GAITS)[number]
+export interface MotionStyle {
+  gait?: Gait
+  /** Speed of the idle and talking motions (0.5 slow ... 2 fast). */
+  tempo?: number
+  /** Up-and-down bounce while moving. */
+  bounce?: number
+  /** How much the tail swishes. */
+  tailSway?: number
+  /** How much the arms swing. */
+  armSwing?: number
+  /** Side-to-side rolling of the body. */
+  sway?: number
+  /** Lift off the ground, in voxels (a ghost or fairy hovers). */
+  hover?: number
+}
+export const MOTION_LIMITS: Record<Exclude<keyof MotionStyle, 'gait'>, readonly [number, number]> = {
+  tempo: [0.5, 2], bounce: [0, 3], tailSway: [0, 3], armSwing: [0, 2.5], sway: [0, 3], hover: [0, 4]
+}
+const MOTION_DEFAULTS = { gait: 'walk' as Gait, tempo: 1, bounce: 1, tailSway: 1, armSwing: 1, sway: 0, hover: 0 }
+
 export interface PetSpec {
   name: string
   palette: Partial<Record<ColorRole, string>>
@@ -43,6 +66,8 @@ export interface PetSpec {
   hide: SpecPart[]
   /** Overall size multiplier. */
   scale: number
+  /** How it moves; leave out for the default cat's motion. */
+  motion?: MotionStyle
 }
 
 /** An ellipsoid thinner than this would fall between voxel centres and vanish, so compileSpec thickens it (boxes keep any size down to half a voxel). */
@@ -90,6 +115,22 @@ export function parsePetSpec(raw: unknown): { spec: PetSpec } | { error: string 
     const s = raw['scale']
     if (typeof s !== 'number' || !Number.isFinite(s) || s < LIMITS.scaleMin || s > LIMITS.scaleMax) return { error: `"scale" must be a number from ${LIMITS.scaleMin} to ${LIMITS.scaleMax}.` }
     spec.scale = s
+  }
+  if (raw['motion'] !== undefined) {
+    const m = raw['motion']
+    if (!isObj(m)) return { error: '"motion" must be an object like {"gait":"glide","tempo":0.8}.' }
+    const motion: MotionStyle = {}
+    for (const [k, v] of Object.entries(m)) {
+      if (k === 'gait') {
+        if (typeof v !== 'string' || !(GAITS as readonly string[]).includes(v)) return { error: `motion.gait must be one of: ${GAITS.join(', ')}.` }
+        motion.gait = v as Gait
+      } else if (k in MOTION_LIMITS) {
+        const [lo, hi] = MOTION_LIMITS[k as keyof typeof MOTION_LIMITS]
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) return { error: `motion.${k} must be a number from ${lo} to ${hi}.` }
+        motion[k as keyof typeof MOTION_LIMITS] = v
+      } else return { error: `Unknown motion setting "${k.slice(0, 30)}". Use: gait, ${Object.keys(MOTION_LIMITS).join(', ')}.` }
+    }
+    spec.motion = motion
   }
   if (raw['hide'] !== undefined) {
     if (!Array.isArray(raw['hide'])) return { error: '"hide" must be a list of part names.' }
@@ -148,6 +189,8 @@ export interface CompiledSpec {
   shapes: Record<SpecPart, Shape[]>
   hidden: ReadonlySet<SpecPart>
   scale: number
+  /** The motion style with every setting filled in. */
+  motion: Required<MotionStyle>
 }
 
 const ROLE_INDEX: Record<(typeof VOXEL_ROLES)[number], number> = { fur: 1, furHi: 2, chest: 3, pink: 4, nose: 5, mouth: 6 }
@@ -187,7 +230,7 @@ export function compileSpec(spec: PetSpec | null): CompiledSpec {
     }))
     shapes[part] = edit.replace ? mine : [...base, ...mine]
   }
-  return { coat, palette, shapes, hidden: new Set(s.hide), scale: s.scale }
+  return { coat, palette, shapes, hidden: new Set(s.hide), scale: s.scale, motion: { ...MOTION_DEFAULTS, ...s.motion } }
 }
 
 // ---------- a quick offline recolour, for "make my cat green" without any AI ----------

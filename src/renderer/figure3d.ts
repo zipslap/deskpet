@@ -322,7 +322,8 @@ export function createFigure3D(canvas: HTMLCanvasElement, opts: Figure3DOptions 
   }
 
   function animate(dt: number): void {
-    t += dt
+    const mo = look.motion
+    t += dt * (mode === 'walk' ? 1 : mo.tempo) // tempo speeds up or slows down everything except the ground-speed walk cycle
     const target = targetFor(mode)
     const k = 1 - Math.exp(-EASE * dt)
     for (const key of Object.keys(j) as Array<keyof Joints>) j[key] += (target[key] - j[key]) * k
@@ -338,18 +339,44 @@ export function createFigure3D(canvas: HTMLCanvasElement, opts: Figure3DOptions 
     let lElbow = j.lElbow
     let headNod = j.headNod
     let headTilt = j.headTilt
-    let tailSwing = j.tail + 0.15 * s(t * 1.3)
+    let tailSwing = j.tail + 0.15 * mo.tailSway * s(t * 1.3)
+    let roll = mo.sway * 0.06 * s(t * 1.1)
     const breathe = mode === 'sleeping' ? 0.03 * s(t * 1.4) : 0.012 * s(t * 2.2)
 
     if (mode === 'walk') {
       walkPhase += dt * gaitHz * Math.PI * 2
       const w = s(walkPhase)
-      lLeg += -SWING * w
-      rLeg += SWING * w
-      lArmX += 0.45 * w
-      rArmX += -0.12 * w
-      bob = 0.3 * Math.abs(Math.cos(walkPhase))
-      tailSwing += 0.3 * s(walkPhase)
+      // the gait changes the SHAPE of the walk; the other motion settings scale it
+      switch (mo.gait) {
+        case 'hop': // both feet together, big springy bounce
+          lLeg += -SWING * 0.9 * w
+          rLeg += -SWING * 0.9 * w
+          bob = 1.3 * Math.abs(s(walkPhase * 0.5)) * mo.bounce
+          break
+        case 'glide': // no steps at all: the body slides along with a gentle roll (a mermaid, a ghost on the ground)
+          bob = 0.12 * s(walkPhase * 0.5) * mo.bounce
+          roll += 0.07 * s(walkPhase * 0.5)
+          break
+        case 'float': // feet dangle and swing a little, the body drifts up and down
+          lLeg += -0.12 * w
+          rLeg += 0.12 * w
+          bob = 0.35 * s(walkPhase * 0.5) * mo.bounce
+          break
+        case 'waddle': // short steps with a big side-to-side roll
+          lLeg += -SWING * 0.8 * w
+          rLeg += SWING * 0.8 * w
+          bob = 0.2 * Math.abs(Math.cos(walkPhase)) * mo.bounce
+          roll += 0.17 * s(walkPhase)
+          break
+        default:
+          lLeg += -SWING * w
+          rLeg += SWING * w
+          bob = 0.3 * Math.abs(Math.cos(walkPhase)) * mo.bounce
+      }
+      const arms = mo.gait === 'glide' || mo.gait === 'float' ? 0.3 : 1
+      lArmX += 0.45 * w * arms * mo.armSwing
+      rArmX += -0.12 * w * arms * mo.armSwing
+      tailSwing += 0.3 * mo.tailSway * s(walkPhase)
       headTilt += 0.05 * s(walkPhase)
     } else if (mode === 'eating') {
       headNod += 0.12 * Math.abs(s(t * 7)) // chomp chomp
@@ -373,9 +400,12 @@ export function createFigure3D(canvas: HTMLCanvasElement, opts: Figure3DOptions 
       headTilt += 0.06 * s(t * 0.9)
     }
 
+    // hovering (a ghost, a fairy) lifts the whole body off the ground, with a slow drift; asleep or carried it rests as usual
+    const lift = mode === 'sleeping' || mode === 'carried' || mode === 'eating' ? 0 : mo.hover * (1 + 0.08 * s(t * 1.7))
     root.rotation.y = yaw
-    hips.position.y = j.hipY + bob
+    hips.position.y = j.hipY + bob + lift
     hips.rotation.x = j.lean
+    hips.rotation.z = roll
     torso.scale.y = 1 + breathe
     head.rotation.set(headNod, 0, headTilt)
     head.position.y = FIG_FRAME.neck + breathe * 3
@@ -415,7 +445,7 @@ export function createFigure3D(canvas: HTMLCanvasElement, opts: Figure3DOptions 
     if (talking) mouthOpen.scale.y = mode === 'eating' ? 0.2 + 0.8 * Math.abs(s(t * 7)) : 0.3 + 0.9 * Math.abs(s(t * 9.5) * s(t * 3.7 + 0.5))
     dots.visible = mode === 'thinking'
     if (dots.visible) dotList.forEach((d, i) => d.scale.setScalar(0.6 + 0.4 * Math.max(0, s(t * 3 - i * 0.9))))
-    shadow.scale.set(mode === 'carried' ? 0.6 : 1, 0.6, 1)
+    shadow.scale.set((mode === 'carried' ? 0.6 : 1) * Math.max(0.5, 1 - mo.hover * 0.1), 0.6 * Math.max(0.5, 1 - mo.hover * 0.1), 1)
   }
 
   // ---------- drawing, hit mask, frame policy (as in the 3D cat) ----------
