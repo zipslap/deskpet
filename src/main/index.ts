@@ -29,7 +29,7 @@ import { hasText, NoSelection, readSelectionSafely, SwiftSelection, usableRect, 
 import { buildAssistPrompt, describeAssist, type AssistContext } from '../services/ai/assist'
 import { ScreenService, type ScreenResult } from '../services/screen/screen-service'
 import { NoWindows, SwiftWindows } from '../services/screen/windows'
-import { intersects } from '../services/screen/rules'
+import { intersects, type WindowSnapshot } from '../services/screen/rules'
 import { WINDOW_SIZE } from '../shared/sprite'
 import { DesktopIcons } from '../services/screen/desktop-icons'
 import { ElectronCapturer, ElectronSampler, FakeCapturer, FakeSampler } from './screen-capture'
@@ -102,6 +102,8 @@ let screenState: ScreenUiState = { ...IDLE_SCREEN_STATE }
 let screenBusy = false
 // ---- the help button: "look at what I have highlighted and help me with it" ----
 let selectionSvc: SelectionSource = new NoSelection()
+/** The window lister, for the checks that do not need to read a selection. Set during start-up. */
+let windowSnapshot: (() => Promise<WindowSnapshot | null>) | null = null
 let bubble: BubbleWindow | null = null
 let assistState: AssistUiState = { ...IDLE_ASSIST_STATE }
 let assistEnabled = false
@@ -163,10 +165,8 @@ const actions: MenuActions = {
     pond?.setHidden(pet.isHidden)
     observer?.suspend(pet.isHidden) // a hidden pet watches nothing
     if (pet.isHidden) bubble?.close()
-    if (assistEnabled) {
-      if (pet.isHidden) stopSelectionWatch() // and reads nothing either
-      else startSelectionWatch()
-    }
+    if (pet.isHidden) stopSelectionWatch() // and reads nothing either
+    else startSelectionWatch()
   },
   toggleWatch: () => {
     if (!observer || !watchAvailable()) return
@@ -209,6 +209,7 @@ const actions: MenuActions = {
   setRoam: (mode) => {
     roam = mode
     pet?.roamChanged()
+    startSelectionWatch() // perching needs to know when you switch apps; the other modes do not
     savePrefsNow()
     log('roam', { mode: roam })
   },
@@ -724,12 +725,17 @@ async function assistNow(automatic = false): Promise<void> {
 }
 
 /**
- * Checks what is highlighted, every assist.pollSeconds, while he is awake and on screen. One Accessibility read, no pixels:
- * it is what makes his button light up when you have something selected, and what keeps him from standing on it.
+ * Keeps an eye on what you are working in, every assist.pollSeconds, while he is awake and on screen.
+ *
+ * With the help button on, each check is one Accessibility read (no pixels): it is what makes his button light up when you
+ * have something selected, and what keeps him from standing on it. With the button off but perching on, it only asks which
+ * app is in front, which needs no permission at all - he still has to know when to move out of the way.
  */
+const watchNeeded = (): boolean => assistEnabled || roam === 'perch'
+
 function startSelectionWatch(): void {
   stopSelectionWatch()
-  if (!assistEnabled) return
+  if (!watchNeeded()) return
   const every = (settingsRef?.assist.pollSeconds ?? 2) * 1000
   selectionTimer = setInterval(() => void pollSelection(), every)
   selectionTimer.unref()
@@ -739,20 +745,29 @@ function stopSelectionWatch(): void {
   selectionTimer = null
 }
 
+/** He came to the front of a different app: take a new spot, and forget any spot he was put in by hand. */
+function frontChanged(app: { name: string; bundleId: string } | null): void {
+  const key = app ? `${app.bundleId}|${app.name}` : ''
+  if (key === lastFrontKey) return
+  lastFrontKey = key
+  pet?.reperch()
+}
+
 async function pollSelection(): Promise<void> {
   const settings = settingsRef
-  if (!settings || !assistEnabled || assistBusy || !pet || pet.isHidden || pet.isResting) return
+  if (!settings || !watchNeeded() || assistBusy || !pet || pet.isHidden || pet.isResting) return
+
+  // Perching without the help button: the frontmost app is all that is needed, and it costs no permission.
+  if (!assistEnabled) {
+    const snap = await windowSnapshot?.()
+    return void frontChanged(snap?.frontmost ?? null)
+  }
+
   const { selection } = await readSelectionSafely(selectionSvc, settings.screen.excludeApps, settings.assist.maxChars)
   if (!selection) return
   lastSelection = selection
   setAssistState({ ready: hasText(selection), needsPermission: selection.trusted === false })
-
-  // A different app came to the front: look for a new spot to stand in, out of its way.
-  const key = selection.app ? `${selection.app.bundleId}|${selection.app.name}` : ''
-  if (key !== lastFrontKey) {
-    lastFrontKey = key
-    pet.reperch()
-  }
+  frontChanged(selection.app)
 
   // Unprompted comments: off unless the user turned on BOTH switches, rate-limited, and never twice for the same text.
   if (!settings.assist.autoComment || !settings.proactive.enabled) return
@@ -1077,6 +1092,7 @@ app.whenReady().then(() => {
     ? new SwiftSelection(windowHelper, e2e && process.env['PET_FAKE_SELECTION_FILE'] ? { PET_FAKE_SELECTION_FILE: process.env['PET_FAKE_SELECTION_FILE'], PATH: process.env['PATH'] ?? '/usr/bin:/bin' } : {})
     : new NoSelection()
   assistEnabled = settings.assist.enabled && (process.platform === 'darwin' || settings.screen.enabled)
+  windowSnapshot = () => windowSource.snapshot()
 
   screenSvc = new ScreenService({
     settings: () => settings.screen,
@@ -1426,10 +1442,8 @@ app.whenReady().then(() => {
     pond.start(e2e ? 1500 : 8000)
   }
 
-  if (assistEnabled) {
-    void selectionSvc.trusted().then((t) => setAssistState({ available: true, needsPermission: t === false }))
-    startSelectionWatch()
-  }
+  if (assistEnabled) void selectionSvc.trusted().then((t) => setAssistState({ available: true, needsPermission: t === false }))
+  startSelectionWatch()
 
   // Failsafes if the tray icon is hidden or crowded out of the menu bar.
   registerShortcut(settings.shortcuts.toggleHide, 'hide/show', actions.toggleHidden)
