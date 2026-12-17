@@ -142,6 +142,37 @@ export interface ProactiveSettings {
   enabled: boolean
 }
 
+export interface AssistSettings {
+  /**
+   * The help button: press it (or the shortcut) and the pet reads what you have highlighted, takes a screenshot, and asks the
+   * assistant to help with it without you typing anything. Off: no button, no shortcut, and nothing is ever read.
+   *
+   * Reading highlighted text needs macOS Accessibility permission, which the pet asks for the first time you press the button.
+   * Only the selection is ever read - never the rest of the document, never window titles, never what you type - and never at
+   * all from an app on screen.excludeApps.
+   */
+  enabled: boolean
+  /** Also attach a screenshot, so the assistant sees the context the highlight sits in (and can help when nothing is highlighted). */
+  screenshot: boolean
+  /** Longest highlight read, in characters. A whole document highlighted by mistake is cut to this. */
+  maxChars: number
+  /** How long the answer bubble stays beside the pet before it fades. */
+  bubbleSeconds: number
+  /**
+   * Speak up on a new highlight WITHOUT you pressing anything. Off by default, and ignored unless proactive.enabled is on too.
+   * Rate-limited by cooldownSeconds and by observe.maxPerHour.
+   */
+  autoComment: boolean
+  /** Shortest time between two unprompted comments. */
+  cooldownSeconds: number
+  /**
+   * How often the highlight is checked while he is awake and on screen, in seconds. Each check is one Accessibility read and
+   * no pixels at all, and checking stops entirely while he is asleep or hidden. Pressing his button always reads afresh, so
+   * this only sets how quickly his button notices that you have highlighted something.
+   */
+  pollSeconds: number
+}
+
 export interface CatSettings {
   /** "3d" draws the voxel cat with WebGL; "sprite" is the original 2D sprite (also the automatic fallback if WebGL is unavailable). */
   view: 'figure' | '3d' | 'sprite'
@@ -149,8 +180,9 @@ export interface CatSettings {
   /** Screen pixels per rendered pixel: 1 = fine, 2 = chunky (default), 4 = very chunky. */
   pixelSize: 1 | 2 | 4
   /**
-   * Off (default): the cat lives on the desktop like a window, behind the apps you are using and only on the Space it started on.
-   * On: it comes with you: above other apps, on every Space and over full-screen apps. Also a menu toggle (the menu choice is remembered in prefs.json and wins).
+   * On (default): he comes with you - above other apps, on every Space and over full-screen apps - so he can be dragged onto any
+   * window and can see what you are working in. Off: he lives on the desktop like a window, behind the apps you are using and only
+   * on the Space he started on. Also a menu toggle (the menu choice is remembered in prefs.json and wins).
    */
   bringWithMe: boolean
   /**
@@ -159,8 +191,14 @@ export interface CatSettings {
    * Also a menu toggle (remembered in prefs.json).
    */
   restAtHome: boolean
-  /** "desktop": wanders the whole screen, any direction, and stays where you drop it. "dock": walks only along the bottom edge and drops back to it. */
-  roam: 'edges' | 'desktop' | 'dock'
+  /**
+   * "perch" (default): he takes the least intrusive spot he can find near whatever you are working in - bare desktop beside the
+   * window if there is any, otherwise its least precious corner - and stays put there. If there is nowhere that does not get in
+   * the way, he stands still exactly where he is rather than shuffling about. Drag him anywhere at any time.
+   * "edges": walks the outlines of your open windows. "desktop": wanders the whole screen and stays where you drop him.
+   * "dock": walks only along the bottom edge and drops back to it.
+   */
+  roam: 'edges' | 'desktop' | 'dock' | 'perch'
 }
 
 export interface Settings {
@@ -175,6 +213,8 @@ export interface Settings {
     lookAtScreen: string
     /** Global shortcut that turns watching on/off (only does anything when observe.enabled is true). */
     toggleWatch: string
+    /** Global shortcut for the help button: look at what I have highlighted and help with it. */
+    assist: string
   }
   /** Inactivity before the pet falls asleep. */
   sleepAfterMs: number
@@ -185,6 +225,7 @@ export interface Settings {
   screen: ScreenSettings
   observe: ObserveSettings
   proactive: ProactiveSettings
+  assist: AssistSettings
   cat: CatSettings
 }
 
@@ -194,7 +235,8 @@ export const DEFAULT_SETTINGS: Settings = {
     toggleChat: 'CommandOrControl+Alt+Shift+C',
     toggleListen: 'CommandOrControl+Alt+Shift+V',
     lookAtScreen: 'CommandOrControl+Alt+Shift+S',
-    toggleWatch: 'CommandOrControl+Alt+Shift+W'
+    toggleWatch: 'CommandOrControl+Alt+Shift+W',
+    assist: 'CommandOrControl+Alt+Shift+A'
   },
   sleepAfterMs: 5 * 60 * 1000,
   voice: {
@@ -246,13 +288,22 @@ export const DEFAULT_SETTINGS: Settings = {
   proactive: {
     enabled: false
   },
+  assist: {
+    enabled: true,
+    screenshot: true,
+    maxChars: 4000,
+    bubbleSeconds: 30,
+    autoComment: false,
+    cooldownSeconds: 90,
+    pollSeconds: 2
+  },
   cat: {
     view: 'figure',
     coat: 'black',
     pixelSize: 2,
-    bringWithMe: false,
+    bringWithMe: true,
     restAtHome: false,
-    roam: 'edges'
+    roam: 'perch'
   }
 }
 
@@ -283,6 +334,7 @@ const clone = (): Settings => ({
   screen: { ...DEFAULT_SETTINGS.screen, excludeApps: [...DEFAULT_SETTINGS.screen.excludeApps] },
   observe: { ...DEFAULT_SETTINGS.observe, rules: [] },
   proactive: { ...DEFAULT_SETTINGS.proactive },
+  assist: { ...DEFAULT_SETTINGS.assist },
   cat: { ...DEFAULT_SETTINGS.cat }
 })
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -300,7 +352,7 @@ export function parseSettings(raw: unknown): { settings: Settings; warnings: str
   if (sc !== undefined) {
     if (!isObj(sc)) warnings.push('"shortcuts" must be an object')
     else
-      for (const key of ['toggleHide', 'toggleChat', 'toggleListen', 'lookAtScreen', 'toggleWatch'] as const) {
+      for (const key of ['toggleHide', 'toggleChat', 'toggleListen', 'lookAtScreen', 'toggleWatch', 'assist'] as const) {
         const v = sc[key]
         if (v === undefined) continue
         if (typeof v === 'string' && v.length <= 60 && ACCELERATOR.test(v)) settings.shortcuts[key] = v
@@ -543,6 +595,28 @@ export function parseSettings(raw: unknown): { settings: Settings; warnings: str
     }
   }
 
+  const asst = raw['assist']
+  if (asst !== undefined) {
+    if (!isObj(asst)) warnings.push('"assist" must be an object')
+    else {
+      for (const key of ['enabled', 'screenshot', 'autoComment'] as const) {
+        if (asst[key] === undefined) continue
+        if (typeof asst[key] === 'boolean') settings.assist[key] = asst[key]
+        else warnings.push(`assist.${key} must be true or false; using ${settings.assist[key]}`)
+      }
+      const anum = (key: 'maxChars' | 'bubbleSeconds' | 'cooldownSeconds' | 'pollSeconds', lo: number, hi: number): void => {
+        if (asst[key] === undefined) return
+        const n = asst[key]
+        if (typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi) settings.assist[key] = Math.round(n)
+        else warnings.push(`assist.${key} must be a number between ${lo} and ${hi}; using ${settings.assist[key]}`)
+      }
+      anum('maxChars', 100, 8000)
+      anum('bubbleSeconds', 5, 600)
+      anum('cooldownSeconds', 10, 3600)
+      anum('pollSeconds', 1, 30)
+    }
+  }
+
   const cat = raw['cat']
   if (cat !== undefined) {
     if (!isObj(cat)) warnings.push('"cat" must be an object')
@@ -564,8 +638,8 @@ export function parseSettings(raw: unknown): { settings: Settings; warnings: str
         else warnings.push('cat.restAtHome must be true or false; using false')
       }
       if (cat['roam'] !== undefined) {
-        if (cat['roam'] === 'edges' || cat['roam'] === 'desktop' || cat['roam'] === 'dock') settings.cat.roam = cat['roam']
-        else warnings.push('cat.roam must be "edges", "desktop" or "dock"; using "edges"')
+        if (cat['roam'] === 'edges' || cat['roam'] === 'desktop' || cat['roam'] === 'dock' || cat['roam'] === 'perch') settings.cat.roam = cat['roam']
+        else warnings.push(`cat.roam must be "perch", "edges", "desktop" or "dock"; using "${settings.cat.roam}"`)
       }
       if (cat['pixelSize'] !== undefined) {
         const n = cat['pixelSize']

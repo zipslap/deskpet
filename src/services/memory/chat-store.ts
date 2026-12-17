@@ -78,8 +78,8 @@ export interface Prefs {
   voice?: VoicePref
   /** Keep the cat above other apps and on every Space ("bring the cat with me"). Off: it lives on the desktop, behind your apps. */
   bringWithMe?: boolean
-  /** Where the cat wanders: the whole desktop surface (default) or only along the bottom edge. */
-  roam?: 'edges' | 'desktop' | 'dock'
+  /** Where the cat goes: perching out of the way of what you are working in (default), the window edges, the whole desktop, or only along the bottom edge. */
+  roam?: 'edges' | 'desktop' | 'dock' | 'perch'
   /** Rest at home when not in use (see cat.restAtHome). */
   rest?: boolean
   /** Where he rests: the window's top-left corner, as last set by dragging him while he rested. */
@@ -114,7 +114,7 @@ export function loadPrefs(path: string): Prefs {
       ...(typeof raw['bringWithMe'] === 'boolean' ? { bringWithMe: raw['bringWithMe'] } : {}),
       ...(typeof raw['rest'] === 'boolean' ? { rest: raw['rest'] } : {}),
       ...(isPoint(raw['home']) ? { home: { x: Math.round(raw['home'].x), y: Math.round(raw['home'].y) } } : {}),
-      ...(raw['roam'] === 'edges' || raw['roam'] === 'desktop' || raw['roam'] === 'dock' ? { roam: raw['roam'] } : {}),
+      ...(raw['roam'] === 'edges' || raw['roam'] === 'desktop' || raw['roam'] === 'dock' || raw['roam'] === 'perch' ? { roam: raw['roam'] } : {}),
       ...(size ? { chatSize: size } : {})
     }
   } catch {

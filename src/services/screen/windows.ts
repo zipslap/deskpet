@@ -11,7 +11,8 @@ export interface WindowSource {
 
 const MAX_OUTPUT = 512 * 1024
 
-function runHelper(path: string, args: string[], timeoutMs: number, extraEnv: Record<string, string> = {}): Promise<unknown> {
+/** Run the Swift helper and parse its single JSON line. Shared with selection.ts. Never rejects: a failure is `null`. */
+export function runHelper(path: string, args: string[], timeoutMs: number, extraEnv: Record<string, string> = {}): Promise<unknown> {
   return new Promise((resolve) => {
     execFile(path, args, { timeout: timeoutMs, maxBuffer: MAX_OUTPUT, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...extraEnv } }, (err, stdout) => {
       if (err) return resolve(null)

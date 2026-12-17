@@ -5,7 +5,7 @@
 //   npm run app                      # builds the code and the icon, then (re)creates the app
 //   npm run app -- --desktop         # ... and also puts a shortcut to it on the Desktop
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,6 +17,8 @@ if (process.platform !== 'darwin') {
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'node_modules/electron/dist/Electron.app')
+// The app should report DeskPet's own version, not the Electron build it is wrapped around.
+const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const dest = join(homedir(), 'Applications', 'DeskPet.app')
 const icon = join(root, 'assets/icon/deskpet.icns')
 if (!existsSync(dist)) throw new Error('node_modules/electron is not installed: run npm install')
@@ -36,6 +38,8 @@ set('CFBundleName', 'string', 'DeskPet')
 set('CFBundleDisplayName', 'string', 'DeskPet')
 set('CFBundleIdentifier', 'string', 'com.deskpet.app')
 set('LSMultipleInstancesProhibited', 'bool', 'true')
+set('CFBundleShortVersionString', 'string', version)
+set('CFBundleVersion', 'string', version)
 set('NSMicrophoneUsageDescription', 'string', 'DeskPet listens only while you press the microphone button, to turn what you say into text.')
 set('NSSpeechRecognitionUsageDescription', 'string', 'DeskPet turns what you say into text on this Mac.')
 set('NSScreenCaptureUsageDescription', 'string', 'DeskPet looks at your screen only when you ask it to.')
@@ -47,12 +51,12 @@ const app = join(dest, 'Contents/Resources/app')
 mkdirSync(app)
 // (Electron wants a *relative* "main", so it is a one-line file that imports this project's build. The app's data folder is chosen
 // in src/main/index.ts, not by this name.)
-writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'deskpet', version: '1.0.0', type: 'module', main: 'main.mjs' }, null, 2) + '\n')
+writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'deskpet', version, type: 'module', main: 'main.mjs' }, null, 2) + '\n')
 writeFileSync(join(app, 'main.mjs'), `import ${JSON.stringify(pathToFileURL(join(root, 'out/main/index.js')).href)}\n`)
 
 run('xattr', '-cr', dest) // codesign refuses resource forks / Finder metadata picked up while copying
 run('codesign', '--force', '--deep', '--sign', '-', dest) // ad hoc: you built it, so it only ever runs on this Mac
-console.log(`built ${dest}`)
+console.log(`built ${dest} (DeskPet ${version})`)
 
 // an optional shortcut on the Desktop (a plain symlink: delete it any time, the app is untouched)
 if (process.argv.includes('--desktop')) {

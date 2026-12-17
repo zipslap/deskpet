@@ -83,3 +83,20 @@ body {
 .badge { position: fixed; top: 4px; right: 6px; font-size: 14px; line-height: 1; padding: 2px 4px; background: rgba(20, 33, 58, 0.78); color: #fff; pointer-events: none; box-shadow: 0 0 0 2px rgba(20, 48, 90, 0.9); }
 .badge[hidden] { display: none; }
 .badge[data-kind='nudge'] { background: #c2873b; }
+
+/* The help button: his own little "?" badge, bottom-left of his window so it never covers his face. It is the one thing
+   besides his body that takes the mouse, and only while it is shown (see HELP_BOX in main.ts, which must match these numbers). */
+.help {
+  position: fixed; left: 2px; bottom: 2px; width: 26px; height: 26px; padding: 0;
+  font: 700 15px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: #fff; background: #14305a; border: 0; cursor: pointer;
+  box-shadow: 0 0 0 2px #3f86e0;
+  image-rendering: pixelated;
+}
+.help[hidden] { display: none; }
+.help:hover { background: #3f86e0; box-shadow: 0 0 0 2px #14305a; }
+/* Something is highlighted right now: he is ready to act on it. */
+.help[data-ready='1'] { background: #c2873b; box-shadow: 0 0 0 2px #14305a; animation: nudge-pulse 1.4s steps(2) infinite; }
+.help[data-busy='1'] { background: #4a5670; cursor: progress; animation: none; }
+@keyframes nudge-pulse { from { box-shadow: 0 0 0 2px #14305a; } to { box-shadow: 0 0 0 4px #c2873b; } }
+@media (prefers-reduced-motion: reduce) { .help[data-ready='1'] { animation: none; } }

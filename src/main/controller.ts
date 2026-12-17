@@ -32,12 +32,22 @@ import { Channels, type PetStateMessage } from '../shared/ipc'
 import { BODY, boxOverlaps, eatSpotFor, pickFishSpot, planEdgeWalk, visibleAt, type Box, type EdgeWorld } from '../shared/perimeter'
 import { CAT_ZOOM, GROUND_MARGIN, WINDOW_SIZE } from '../shared/sprite'
 
-/** Where he may roam: around the edges of the open windows (default), anywhere on the desktop, or only along the bottom edge. */
-export type RoamMode = 'edges' | 'desktop' | 'dock'
+/**
+ * Where he may roam: perching out of the way of whatever you are working in (default), around the edges of the open windows,
+ * anywhere on the desktop, or only along the bottom edge.
+ */
+export type RoamMode = 'edges' | 'desktop' | 'dock' | 'perch'
 /** While walking around the edges, how often to check that where he is heading has not been covered by a window. */
 const EDGE_CHECK_MS = 1500
 /** Nothing bare to walk on (a window fills the screen): look again after this long. */
 const EDGE_RETRY_MS = 4000
+/**
+ * Perching: there was nowhere that did not get in the way, so he stands still. He is not hunting for a spot on a tight loop -
+ * that would be the fidgeting the whole mode exists to avoid - he just looks again now and then in case a window moved.
+ */
+const PERCH_RETRY_MS = 15_000
+/** Close enough to a perch to count as standing on it. */
+const PERCH_REACHED = 6
 /** How long he spends on a fish, and when (into that) it is gone. */
 const EAT_MS = 2800
 const FISH_GONE_MS = 1600
@@ -70,6 +80,12 @@ export interface ControllerOptions {
   home?: () => { x: number; y: number } | null
   /** He was dragged while resting: this is his new home. */
   onHomeChanged?: (home: { x: number; y: number }) => void
+  /**
+   * Perch mode: the least intrusive spot to stand in right now, given where he is. The main process works this out, because
+   * it is the only part that knows the windows, the desktop icons and what the user has highlighted.
+   * Null means there is nowhere that does not get in the way, and he should stand still instead.
+   */
+  perch?: (from: { x: number; y: number }) => Promise<{ x: number; y: number } | null>
 }
 
 /**
@@ -97,6 +113,8 @@ export class PetController {
   private lastEdgeCheck = 0
   /** The fish he is walking to (and which way to face when he gets there). */
   private goingFor: { id: number; dir: 1 | -1 } | null = null
+  /** Perch mode: he was put somewhere by hand, so he stays there until what you are working in changes. */
+  private perchHold = false
   private readonly rng: () => number
 
   constructor(
@@ -239,6 +257,8 @@ export class PetController {
     const wa = screen.getDisplayMatching(b).workArea
     this.apply((s) => dragEnd(s, b.x, this.rangeFor(wa), b.y))
     // Desktop roaming: the cat stays exactly where it was dropped, at any height. Dock mode: it drops back to the bottom edge.
+    // Perch mode: dropping him somewhere is an instruction, so he keeps that spot until what you are working in changes.
+    if (this.roamMode() === 'perch') this.perchHold = true
     if (this.roamMode() === 'dock') this.fallTo(this.groundY(wa), () => this.schedule())
     else this.schedule()
     if (this.wasResting) {
@@ -312,7 +332,8 @@ export class PetController {
    */
   private rangeFor(wa: Rectangle): XRange {
     const ground = this.groundY(wa)
-    if (this.roamMode() === 'edges') {
+    const mode = this.roamMode()
+    if (mode === 'edges' || mode === 'perch') {
       const s = WINDOW_SIZE
       return { minX: Math.floor(wa.x - BODY.l * s), maxX: Math.ceil(wa.x + wa.width - BODY.r * s), minY: Math.floor(wa.y - BODY.t * s), maxY: Math.ceil(wa.y + wa.height - BODY.b * s) }
     }
@@ -338,8 +359,12 @@ export class PetController {
   roamChanged(): void {
     if (this.hidden || this.drag) return
     const wa = this.currentArea()
-    if (this.roamMode() === 'dock') this.fallTo(this.groundY(wa), () => this.schedule())
-    else this.schedule()
+    if (this.roamMode() === 'dock') return void this.fallTo(this.groundY(wa), () => this.schedule())
+    if (this.roamMode() === 'perch') {
+      this.perchHold = false
+      if (this.wantsPerch()) return void this.planPerch()
+    }
+    this.schedule()
   }
 
   private onDisplayChange = (): void => {
@@ -417,6 +442,7 @@ export class PetController {
     } else if (wake.kind === 'wait') {
       this.waitTimer = setTimeout(() => {
         if (this.wantsEdgeWalk()) return void this.planEdges()
+        if (this.wantsPerch()) return void this.planPerch()
         this.state = advance(this.state, wake.ms, this.rangeFor(this.currentArea()), this.rng)
         this.publish()
         this.schedule()
@@ -427,8 +453,56 @@ export class PetController {
   // ---------- around the edges ----------
   /** A rest is over and he is free to wander, around the window edges: plan the next walk instead of a random one. */
   private wantsEdgeWalk(): boolean {
+    return this.roamMode() === 'edges' && this.freeToPlace()
+  }
+
+  /** Free to be moved by the app itself: idle, awake, not busy with you and not being dragged. */
+  private freeToPlace(): boolean {
     const s = this.state
-    return this.roamMode() === 'edges' && s.loco === 'idle' && s.engagement === 'none' && !s.asleep && !s.paused && !s.dragging && !s.chatOpen && !s.target
+    return s.loco === 'idle' && s.engagement === 'none' && !s.asleep && !s.paused && !s.dragging && !s.chatOpen && !s.target
+  }
+
+  /** Perch mode and nothing in the way of moving him (and he has not just been put somewhere by hand). */
+  private wantsPerch(): boolean {
+    return this.roamMode() === 'perch' && !this.perchHold && this.freeToPlace()
+  }
+
+  /**
+   * Walk to the least intrusive spot there is, or stand still if there is none. Called when he is idle, and again whenever
+   * the main process says what you are working in has changed.
+   */
+  private async planPerch(): Promise<void> {
+    if (this.planning) return
+    this.planning = true
+    let spot: { x: number; y: number } | null = null
+    try {
+      spot = (await this.opts.perch?.({ x: this.state.x, y: this.state.y })) ?? null
+    } finally {
+      this.planning = false
+    }
+    if (this.hidden || this.win.isDestroyed()) return
+    // anything may have happened while the windows were read (a drag, a click, a question)
+    if (!this.wantsPerch()) return void this.schedule()
+    if (!spot || Math.hypot(spot.x - this.state.x, spot.y - this.state.y) < PERCH_REACHED) {
+      // already there, or nowhere to go: stand still rather than shuffle about
+      this.state = { ...this.state, loco: 'idle', route: null, remainingMs: PERCH_RETRY_MS }
+      if (debug) console.log(JSON.stringify({ t: Date.now(), event: 'perch', spot, standing: true }))
+    } else {
+      this.state = startRoute(this.state, [spot])
+      if (debug) console.log(JSON.stringify({ t: Date.now(), event: 'perch', spot, standing: false }))
+    }
+    this.publish()
+    this.schedule()
+  }
+
+  /**
+   * What you are working in changed (a different window came to the front, or the highlight moved): look for a spot again,
+   * and forget that he was last placed by hand. Does nothing outside perch mode.
+   */
+  reperch(): void {
+    if (this.roamMode() !== 'perch' || this.hidden) return
+    this.perchHold = false
+    if (this.wantsPerch()) void this.planPerch()
   }
 
   private async edgeWorld(): Promise<EdgeWorld | null> {

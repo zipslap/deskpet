@@ -11,6 +11,7 @@ export interface MenuActions {
   toggleChat(): void
   toggleListen(): void
   lookAtScreen(): void
+  assist(): void
   toggleWatch(): void
   toggleBringWithMe(): void
   toggleRoam(): void
@@ -46,12 +47,14 @@ export interface VoiceMenuInfo {
   assistant: string
   /** Screen access is switched on in settings (otherwise the menu item is hidden). */
   screenEnabled: boolean
+  /** The help button is available (assist.enabled, and this OS can read a selection). */
+  assistAvailable: boolean
   /** observe.enabled: the watch switch exists. */
   watchAvailable: boolean
   watching: boolean
   /** The cat is kept above other apps and on every Space. */
   bringWithMe: boolean
-  /** Where he walks: around the window edges, anywhere on the desktop, or only along the bottom edge. */
+  /** Where he goes: perching out of the way, around the window edges, anywhere on the desktop, or only along the bottom edge. */
   roam: RoamMode
   /** He rests at home when not in use. */
   restAtHome: boolean
@@ -103,6 +106,7 @@ export function buildMenu(pet: PetController, actions: MenuActions, voice: Voice
     { type: 'separator' },
     { label: pet.isChatOpen ? 'Close chat' : 'Chat…', click: actions.toggleChat, enabled: !pet.isHidden },
     { label: voice.listening ? 'Stop listening' : 'Listen (push to talk)', click: actions.toggleListen, enabled: !pet.isHidden },
+    ...(voice.assistAvailable ? [{ label: 'Help me with what I have highlighted', click: actions.assist, enabled: !pet.isHidden }] : []),
     ...(voice.screenEnabled ? [{ label: 'Look at my screen…', click: actions.lookAtScreen, enabled: !pet.isHidden }] : []),
     ...(voice.screenEnabled && voice.watchAvailable ? [{ label: voice.watching ? '👁 Stop watching (pause)' : 'Watch for my rules', click: actions.toggleWatch }] : []),
     { type: 'separator' },
@@ -121,7 +125,12 @@ export function buildMenu(pet: PetController, actions: MenuActions, voice: Voice
     {
       label: 'Where he walks',
       submenu: [
-        ...(process.platform === 'darwin' ? [{ label: 'Around the edges of my windows', type: 'radio' as const, checked: voice.roam === 'edges', click: () => actions.setRoam('edges') }] : []),
+        ...(process.platform === 'darwin'
+          ? [
+              { label: 'Out of the way of what I am doing', type: 'radio' as const, checked: voice.roam === 'perch', click: () => actions.setRoam('perch') },
+              { label: 'Around the edges of my windows', type: 'radio' as const, checked: voice.roam === 'edges', click: () => actions.setRoam('edges') }
+            ]
+          : []),
         { label: 'Anywhere on the desktop', type: 'radio', checked: voice.roam === 'desktop', click: () => actions.setRoam('desktop') },
         { label: 'Only along the bottom', type: 'radio', checked: voice.roam === 'dock', click: () => actions.setRoam('dock') }
       ]

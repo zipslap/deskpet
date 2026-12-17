@@ -22,8 +22,15 @@ import { EMPTY_PET_UI, parsePetAction, parsePetDesignRequest, type PetImage, typ
 import { loadTheme, saveTheme } from '../services/memory/theme-store'
 import { DEFAULT_THEME, parseTheme, type Theme } from '../shared/theme'
 import { IDLE_SCREEN_STATE, IDLE_WATCH_STATE, type ScreenUiState } from '../shared/screen-types'
+import { IDLE_ASSIST_STATE, type AssistUiState, type BubbleMessage } from '../shared/assist-types'
+import { BubbleWindow } from './bubble-window'
+import { pickPerch } from '../services/screen/perch'
+import { hasText, NoSelection, readSelectionSafely, SwiftSelection, usableRect, type Selection, type SelectionSource } from '../services/screen/selection'
+import { buildAssistPrompt, describeAssist, type AssistContext } from '../services/ai/assist'
 import { ScreenService, type ScreenResult } from '../services/screen/screen-service'
 import { NoWindows, SwiftWindows } from '../services/screen/windows'
+import { intersects } from '../services/screen/rules'
+import { WINDOW_SIZE } from '../shared/sprite'
 import { DesktopIcons } from '../services/screen/desktop-icons'
 import { ElectronCapturer, ElectronSampler, FakeCapturer, FakeSampler } from './screen-capture'
 import { ScreenObserver, type Trigger, type WatchState } from '../services/screen/observer'
@@ -93,6 +100,24 @@ let proactiveSent = 0
 let nudgeTimer: NodeJS.Timeout | null = null
 let screenState: ScreenUiState = { ...IDLE_SCREEN_STATE }
 let screenBusy = false
+// ---- the help button: "look at what I have highlighted and help me with it" ----
+let selectionSvc: SelectionSource = new NoSelection()
+let bubble: BubbleWindow | null = null
+let assistState: AssistUiState = { ...IDLE_ASSIST_STATE }
+let assistEnabled = false
+let assistBusy = false
+/** The last selection read by the poll: drives the button's glow and keeps him off what you are reading. */
+let lastSelection: Selection | null = null
+let selectionTimer: NodeJS.Timeout | null = null
+/** Frontmost app at the last poll, so a switch of app can send him looking for a new spot. */
+let lastFrontKey = ''
+/** The reply now arriving was asked for by the help button, so it belongs in the bubble. */
+let assistAnswer: { text: string; note: string } | null = null
+let assistTurnPending = false
+let lastAutoComment = 0
+let lastAutoCommentText = ''
+/** macOS has been asked for Accessibility once this run; it is never asked again by itself. */
+let axPrompted = false
 let usingAi = false
 let providerInfo: ProviderInfo | null = null
 let model = ''
@@ -137,6 +162,11 @@ const actions: MenuActions = {
     pet.toggleHidden()
     pond?.setHidden(pet.isHidden)
     observer?.suspend(pet.isHidden) // a hidden pet watches nothing
+    if (pet.isHidden) bubble?.close()
+    if (assistEnabled) {
+      if (pet.isHidden) stopSelectionWatch() // and reads nothing either
+      else startSelectionWatch()
+    }
   },
   toggleWatch: () => {
     if (!observer || !watchAvailable()) return
@@ -159,6 +189,7 @@ const actions: MenuActions = {
     if (!chat?.isOpen) chat?.open()
     setScreenState({ armed: true, error: null }) // the next message the user sends will carry a screenshot
   },
+  assist: () => void assistNow(),
   toggleBringWithMe: () => {
     bringWithMe = !bringWithMe
     if (win) applyLevel(win, bringWithMe)
@@ -419,6 +450,7 @@ const menuInfo = (v: VoiceController): VoiceMenuInfo => ({
   muted: v.muted,
   assistant: assistantLabel,
   screenEnabled: screenSvc?.enabled === true,
+  assistAvailable: assistState.available,
   watchAvailable: watchAvailable(),
   watching: observer?.watching === true,
   bringWithMe,
@@ -489,6 +521,21 @@ function runCommand(cmd: ChatCommand): void {
 const setScreenState = (patch: Partial<ScreenUiState>): void => {
   screenState = { ...screenState, ...patch }
   chat?.pushScreen(screenState)
+}
+
+const setAssistState = (patch: Partial<AssistUiState>): void => {
+  const next = { ...assistState, ...patch }
+  if (next.available === assistState.available && next.ready === assistState.ready && next.busy === assistState.busy && next.needsPermission === assistState.needsPermission) return
+  assistState = next
+  if (win && !win.isDestroyed()) win.webContents.send(Channels.petAssistState, assistState)
+}
+
+/** How long the bubble stays up. A streaming answer restarts this clock on every chunk. */
+const bubbleMs = (): number => (settingsRef?.assist.bubbleSeconds ?? 30) * 1000
+
+/** Say something in the balloon beside him. `phase` 'error' colours it; 'done' is a finished answer. */
+function bubbleSay(text: string, phase: BubbleMessage['phase'], note = ''): void {
+  bubble?.show({ text, phase, ...(note ? { note } : {}) }, phase === 'thinking' ? 0 : bubbleMs())
 }
 
 const watchAvailable = (): boolean => observeAllowed && screenState.enabled
@@ -591,6 +638,134 @@ async function sendWithScreen(text: string, typed: string = text, automatic = fa
   // `attachment` and `result` go out of scope here: the image is not kept anywhere.
 }
 
+/**
+ * The help button: read what the user has highlighted, take a screenshot of that display, and ask the assistant to help with
+ * it - all without the user typing anything. The answer goes in the balloon beside the pet.
+ *
+ * Nothing here happens on its own: it runs because the button, the shortcut or the menu item was used (or, only when the user
+ * has turned on both proactive.enabled and assist.autoComment, because a new highlight appeared).
+ */
+async function assistNow(automatic = false): Promise<void> {
+  const settings = settingsRef
+  if (!pet || pet.isHidden || !session || !settings || !assistEnabled) return
+  if (assistBusy) return
+  if (session.busy || screenBusy) return void bubbleSay('One moment - I am still on the last one.', 'done')
+
+  assistBusy = true
+  setAssistState({ busy: true })
+  try {
+    // 1. Accessibility. Asked for once per run, and only because the button was pressed; refusing it is not fatal, since the
+    //    screenshot alone still works.
+    let trusted = await selectionSvc.trusted()
+    if (trusted === false && !axPrompted && !automatic) {
+      axPrompted = true
+      bubbleSay('Let me see what you have highlighted: allow DeskPet under Privacy & Security > Accessibility, then press me again.', 'done')
+      await selectionSvc.prompt()
+      trusted = await selectionSvc.trusted()
+      if (trusted !== true) return
+    }
+
+    // 2. What is highlighted. Never read from an app on the exclusion list.
+    const { selection, blockedBy } = await readSelectionSafely(selectionSvc, settings.screen.excludeApps, settings.assist.maxChars, true)
+    if (blockedBy) return void bubbleSay(`I won't read anything out of ${blockedBy} - it is on your exclusion list.`, 'done')
+    if (selection) lastSelection = selection
+    const app = selection?.app?.name ?? null
+    const text = selection?.text ?? ''
+    if (automatic && !text.trim()) return
+
+    // 3. The picture, when it is wanted and possible. A provider that cannot see images still gets the text.
+    const wantsShot = settings.assist.screenshot && screenState.enabled && providerInfo?.hasVision === true
+    let attachment: Attachment | undefined
+    let shotError = ''
+    if (wantsShot) {
+      screenBusy = true
+      setScreenState({ busy: true, error: null })
+      try {
+        const shot = await screenSvc!.captureForRequest()
+        if (shot.ok) attachment = { screenshotBase64: shot.image.base64, screenshotMime: shot.image.mime, thumbDataUrl: shot.image.thumbDataUrl }
+        else shotError = shot.message
+      } catch (err) {
+        shotError = `Couldn't capture the screen (${(err as Error).message.slice(0, 80)}).`
+      } finally {
+        screenBusy = false
+        setScreenState({ busy: false })
+      }
+    }
+
+    const ctx: AssistContext = {
+      app,
+      selection: text,
+      ...(selection?.truncated ? { truncated: true } : {}),
+      screenshot: attachment !== undefined,
+      ...(trusted === false ? { notTrusted: true } : {})
+    }
+    // Nothing to work with at all: say why rather than asking the model to guess at nothing.
+    if (!text.trim() && !attachment) {
+      const why = shotError || (trusted === false
+        ? 'I cannot read highlighted text until Accessibility is allowed, and I could not take a screenshot either.'
+        : providerInfo?.hasVision === false
+          ? `Highlight some text for me - ${providerInfo.service} cannot look at pictures.`
+          : 'Highlight something, or let me look at your screen, and I will help.')
+      return void bubbleSay(why, 'error')
+    }
+
+    const note = describeAssist(ctx)
+    assistAnswer = { text: '', note }
+    assistTurnPending = true
+    bubbleSay('', 'thinking', note)
+    log('assist', { app, chars: text.trim().length, screenshot: attachment !== undefined, automatic, trusted })
+    if (shotError) session.notice(shotError, true)
+    session.send(buildAssistPrompt(ctx), attachment)
+    session.notice(note)
+  } finally {
+    assistBusy = false
+    setAssistState({ busy: false })
+  }
+}
+
+/**
+ * Checks what is highlighted, every assist.pollSeconds, while he is awake and on screen. One Accessibility read, no pixels:
+ * it is what makes his button light up when you have something selected, and what keeps him from standing on it.
+ */
+function startSelectionWatch(): void {
+  stopSelectionWatch()
+  if (!assistEnabled) return
+  const every = (settingsRef?.assist.pollSeconds ?? 2) * 1000
+  selectionTimer = setInterval(() => void pollSelection(), every)
+  selectionTimer.unref()
+}
+function stopSelectionWatch(): void {
+  if (selectionTimer) clearInterval(selectionTimer)
+  selectionTimer = null
+}
+
+async function pollSelection(): Promise<void> {
+  const settings = settingsRef
+  if (!settings || !assistEnabled || assistBusy || !pet || pet.isHidden || pet.isResting) return
+  const { selection } = await readSelectionSafely(selectionSvc, settings.screen.excludeApps, settings.assist.maxChars)
+  if (!selection) return
+  lastSelection = selection
+  setAssistState({ ready: hasText(selection), needsPermission: selection.trusted === false })
+
+  // A different app came to the front: look for a new spot to stand in, out of its way.
+  const key = selection.app ? `${selection.app.bundleId}|${selection.app.name}` : ''
+  if (key !== lastFrontKey) {
+    lastFrontKey = key
+    pet.reperch()
+  }
+
+  // Unprompted comments: off unless the user turned on BOTH switches, rate-limited, and never twice for the same text.
+  if (!settings.assist.autoComment || !settings.proactive.enabled) return
+  const now = Date.now()
+  const body = selection.text.trim()
+  if (!body || body === lastAutoCommentText) return
+  if (now - lastAutoComment < settings.assist.cooldownSeconds * 1000) return
+  if (session?.busy || chat?.isOpen) return
+  lastAutoComment = now
+  lastAutoCommentText = body
+  void assistNow(true)
+}
+
 /** Only accept IPC from the matching window's own renderer. */
 const fromPet = (e: IpcMainEvent): boolean => win !== null && e.sender === win.webContents
 const fromChat = (e: IpcMainEvent): boolean => chat?.webContents != null && e.sender === chat.webContents
@@ -660,6 +835,30 @@ function registerIpc(): void {
     const choice = parseModelChoice(payload)
     if (fromChat(e) && choice) setModelChoice(choice)
   })
+  // ---- the help button and the answer balloon ----
+  ipcMain.on(Channels.petAssist, (e) => {
+    if (!fromPet(e)) return
+    void assistNow()
+  })
+  ipcMain.on(Channels.bubbleReady, (e) => {
+    if (bubble?.webContents == null || e.sender !== bubble.webContents) return
+    bubble.sendLatest()
+  })
+  ipcMain.on(Channels.bubbleDismiss, (e) => {
+    if (bubble?.webContents == null || e.sender !== bubble.webContents) return
+    bubble.close()
+  })
+  ipcMain.on(Channels.bubbleOpenChat, (e) => {
+    if (bubble?.webContents == null || e.sender !== bubble.webContents) return
+    bubble.openChat()
+    bubble.close()
+  })
+  ipcMain.on(Channels.bubbleSize, (e, payload: unknown) => {
+    if (bubble?.webContents == null || e.sender !== bubble.webContents) return
+    const h = (payload as { h?: unknown } | null)?.h
+    if (typeof h === 'number' && Number.isFinite(h)) bubble.setHeight(h)
+  })
+
   ipcMain.on(Channels.chatArmScreen, (e) => {
     if (!fromChat(e) || !screenState.enabled || screenBusy) return
     setScreenState({ armed: !screenState.armed, error: null })
@@ -872,6 +1071,13 @@ app.whenReady().then(() => {
   const windowSource = process.platform === 'darwin' || (e2e && process.env['PET_WINDOW_HELPER'])
     ? new SwiftWindows(windowHelper, e2e && process.env['PET_FAKE_WINDOWS_FILE'] ? { PET_FAKE_WINDOWS_FILE: process.env['PET_FAKE_WINDOWS_FILE'], PATH: process.env['PATH'] ?? '/usr/bin:/bin' } : {})
     : new NoWindows()
+  // Reading what you have highlighted needs the Accessibility API, which only macOS has; elsewhere the help button falls back
+  // to the screenshot alone.
+  selectionSvc = process.platform === 'darwin' || (e2e && process.env['PET_WINDOW_HELPER'])
+    ? new SwiftSelection(windowHelper, e2e && process.env['PET_FAKE_SELECTION_FILE'] ? { PET_FAKE_SELECTION_FILE: process.env['PET_FAKE_SELECTION_FILE'], PATH: process.env['PATH'] ?? '/usr/bin:/bin' } : {})
+    : new NoSelection()
+  assistEnabled = settings.assist.enabled && (process.platform === 'darwin' || settings.screen.enabled)
+
   screenSvc = new ScreenService({
     settings: () => settings.screen,
     windows: windowSource,
@@ -882,7 +1088,7 @@ app.whenReady().then(() => {
       return { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height }
     },
     hideOwnWindows: async () => {
-      const wins = [win, chat?.browserWindow].filter((w): w is BrowserWindow => w != null && !w.isDestroyed())
+      const wins = [win, chat?.browserWindow, bubble?.webContents ? BrowserWindow.fromWebContents(bubble.webContents) : null].filter((w): w is BrowserWindow => w != null && !w.isDestroyed())
       for (const w of wins) w.setOpacity(0) // so neither the cat nor the chat panel is in the picture
       await new Promise((r) => setTimeout(r, 150))
       return () => {
@@ -933,7 +1139,10 @@ app.whenReady().then(() => {
   if (process.platform !== 'darwin' && roam === 'edges') roam = 'desktop' // walking around other windows needs the macOS window helper
   restAtHome = prefsState.rest ?? settings.cat.restAtHome
   if (e2e && process.env['PET_REST']) restAtHome = process.env['PET_REST'] === '1'
-  if (e2e && process.env['PET_ROAM']) roam = process.env['PET_ROAM'] === 'dock' ? 'dock' : process.env['PET_ROAM'] === 'edges' ? 'edges' : 'desktop'
+  if (e2e && process.env['PET_ROAM']) {
+    const r = process.env['PET_ROAM']
+    roam = r === 'dock' || r === 'edges' || r === 'perch' ? r : 'desktop'
+  }
   if (e2e && process.env['PET_BRING'] === '1') bringWithMe = true
 
   win = createPetWindow({
@@ -947,12 +1156,33 @@ app.whenReady().then(() => {
   const desktopIcons = new DesktopIcons({ onDenied: () => console.warn('Finder access refused: DeskPet cannot see the desktop icons, so the pet may walk over them') })
   pet = new PetController(win, {
     sleepAfterMs,
-    onMoved: (b) => chat?.follow(b),
+    onMoved: (b) => {
+      chat?.follow(b)
+      bubble?.reposition() // cheap no-op unless a balloon is actually up
+    },
     roam: () => roam,
     windows: async () => (await windowSource.snapshot())?.windows.filter((w) => w.pid !== process.pid) ?? null,
     obstacles: e2e ? undefined : () => desktopIcons.boxes(),
     food: { list: () => pond?.list() ?? [], eaten: (id) => pond?.eaten(id) },
     rest: () => restAtHome,
+    perch: async (from) => {
+      const snap = await windowSource.snapshot()
+      if (!snap || !win || win.isDestroyed()) return null
+      const d = electronScreen.getDisplayMatching(win.getBounds())
+      const wa = d.workArea
+      const area = { x: wa.x, y: wa.y, w: wa.width, h: wa.height }
+      const mine = snap.windows.filter((w) => w.pid === process.pid).map((w) => w.id)
+      const windows = snap.windows.filter((w) => w.pid !== process.pid && !mine.includes(w.id) && intersects(w, area))
+      // the window you are actually working in: the biggest one belonging to the frontmost app, on this display
+      const front = snap.frontmost
+        ? (windows.filter((w) => w.pid === snap.frontmost!.pid).sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? null)
+        : null
+      const avoid = usableRect(lastSelection?.rect ?? null, { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height })
+      const obstacles = e2e ? [] : ((await desktopIcons.boxes()) ?? [])
+      const spot = pickPerch({ area, windows, front, obstacles, avoid, size: WINDOW_SIZE }, from)
+      log('perch', { kind: spot?.kind ?? null, why: spot?.why ?? 'nowhere out of the way: standing still', front: snap.frontmost?.name ?? null })
+      return spot ? { x: spot.x, y: spot.y } : null
+    },
     home: () => prefsState.home ?? null,
     onHomeChanged: (home) => {
       prefsState = { ...prefsState, home }
@@ -1078,16 +1308,33 @@ app.whenReady().then(() => {
       }
     },
     onChange: (snapshot) => chat?.push(snapshot),
-    onChunk: (chunk) => voice?.replyChunk(chunk),
+    onChunk: (chunk) => {
+      voice?.replyChunk(chunk)
+      // A help-button answer is shown in the balloon as it arrives, as well as going into the transcript.
+      if (assistAnswer) {
+        assistAnswer.text += chunk
+        bubbleSay(assistAnswer.text, 'streaming', assistAnswer.note)
+      }
+    },
     onEvent: (event, outcome) => {
       log('chat-event', { kind: event, outcome })
       if (event === 'submitted') {
+        // a message typed in the panel supersedes a balloon: only a help-button turn keeps it
+        if (!assistTurnPending) assistAnswer = null
+        assistTurnPending = false
         voice?.replyBegin()
         pet?.chatSubmitted()
       } else if (event === 'started') pet?.chatStarted()
       else {
         voice?.replyEnd(outcome === 'completed')
         pet?.chatEnded()
+        if (assistAnswer) {
+          const { text, note } = assistAnswer
+          if (outcome === 'completed' && text.trim()) bubbleSay(text, 'done', note)
+          else if (outcome === 'cancelled') bubble?.close()
+          else bubbleSay(text.trim() || 'That did not come back - have a look in the chat panel.', 'error', note)
+          assistAnswer = null
+        }
       }
     },
     timeoutMs: e2e && process.env['PET_CHAT_TIMEOUT_MS'] ? Number(process.env['PET_CHAT_TIMEOUT_MS']) : real ? settings.ai.timeoutSeconds * 1000 : 30_000
@@ -1132,6 +1379,17 @@ app.whenReady().then(() => {
     }
   )
 
+  // The answer balloon beside him: created when there is something to say, destroyed when there is not.
+  bubble = new BubbleWindow(() => pet!.getBounds(), {
+    onClose: () => {
+      assistAnswer = null
+    },
+    onOpenChat: () => {
+      chat?.open() // the question and the answer are both already in the transcript
+    },
+    bringWithMe: () => bringWithMe
+  })
+
   setup = new SetupController({
     dataDir: app.getPath('userData'),
     toolsDir: join(import.meta.dirname, '../../tools'),
@@ -1157,6 +1415,9 @@ app.whenReady().then(() => {
     if (petStore?.current) win?.webContents.send(Channels.petSpec, petStore.current)
     pet?.resync()
     refreshWatchUi()
+    // the help button appears as soon as the renderer is up; "ready" follows from the first poll
+    assistState = { ...assistState, available: assistEnabled }
+    win?.webContents.send(Channels.petAssistState, assistState)
   })
   win.once('ready-to-show', () => pet?.start())
   // fish turn up on the desktop now and then and he goes to eat them (only when he wanders around the edges; never in tests)
@@ -1165,12 +1426,18 @@ app.whenReady().then(() => {
     pond.start(e2e ? 1500 : 8000)
   }
 
+  if (assistEnabled) {
+    void selectionSvc.trusted().then((t) => setAssistState({ available: true, needsPermission: t === false }))
+    startSelectionWatch()
+  }
+
   // Failsafes if the tray icon is hidden or crowded out of the menu bar.
   registerShortcut(settings.shortcuts.toggleHide, 'hide/show', actions.toggleHidden)
   registerShortcut(settings.shortcuts.toggleChat, 'chat', actions.toggleChat)
   registerShortcut(settings.shortcuts.toggleListen, 'listen', actions.toggleListen)
   if (settings.screen.enabled) registerShortcut(settings.shortcuts.lookAtScreen, 'look at screen', actions.lookAtScreen)
   if (settings.screen.enabled && settings.observe.enabled) registerShortcut(settings.shortcuts.toggleWatch, 'watch', actions.toggleWatch)
+  if (assistEnabled) registerShortcut(settings.shortcuts.assist, 'help with what I highlighted', actions.assist)
 })
 
 app.on('window-all-closed', () => app.quit())
@@ -1185,6 +1452,8 @@ app.on('second-instance', showAgain)
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
   quitting = true
+  stopSelectionWatch()
+  bubble?.close()
   observer?.stop()
   voice?.shutdown()
   tts?.dispose()

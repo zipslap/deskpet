@@ -1,3 +1,4 @@
+import { IDLE_ASSIST_STATE, type AssistUiState } from '../shared/assist-types'
 import { isCoatName } from '../shared/cat3d/cat-model'
 import { parsePetSpec, type PetSpec } from '../shared/cat3d/pet-spec'
 import type { Heading, Mode } from '../shared/brain'
@@ -10,6 +11,8 @@ import { createSpriteView } from './sprite-view'
 interface PetApi {
   onState(cb: (msg: PetStateMessage) => void): void
   onBadge(cb: (b: PetBadge) => void): void
+  onAssist(cb: (a: AssistUiState) => void): void
+  assist(): void
   onSpec(cb: (spec: PetSpec | null) => void): void
   onPointer(cb: (x: number, y: number) => void): void
   setHover(over: boolean): void
@@ -111,8 +114,48 @@ window.pet.onBadge(({ watching, paused, nudge }) => {
   badge.dataset['kind'] = nudge ? 'nudge' : paused ? 'paused' : watching ? 'watching' : ''
 })
 
-// ---------- click-through: only opaque pixels of the cat capture the mouse ----------
-const overPet = (clientX: number, clientY: number): boolean => view.hit(clientX, clientY)
+// ---------- the help button: "look at what I have highlighted and help me with it" ----------
+// It is shown when something is highlighted (so you can see he is ready), while he is working, and whenever the pointer
+// comes near him. Its hit box is read from the element itself, so the CSS stays the single source of where it sits.
+const help = document.getElementById('help') as HTMLButtonElement
+let assist: AssistUiState = IDLE_ASSIST_STATE
+let pointerNear = false
+
+function refreshHelp(): void {
+  const show = assist.available && (assist.ready || assist.busy || pointerNear)
+  help.hidden = !show
+  help.dataset['ready'] = assist.ready && !assist.busy ? '1' : '0'
+  help.dataset['busy'] = assist.busy ? '1' : '0'
+  help.textContent = assist.busy ? '\u00b7\u00b7\u00b7' : '?'
+  const label = assist.busy
+    ? 'Looking at what you highlighted...'
+    : assist.ready
+      ? 'Help me with what I have highlighted'
+      : assist.needsPermission
+        ? 'Help me with what is on screen (allow Accessibility to read highlighted text)'
+        : 'Help me with what is on screen'
+  help.title = label
+  help.setAttribute('aria-label', label)
+}
+
+window.pet.onAssist((a) => {
+  assist = a
+  refreshHelp()
+})
+help.addEventListener('click', (e) => {
+  e.stopPropagation()
+  if (!assist.busy) window.pet.assist()
+})
+
+/** Where the button is, straight from the element (zeros while it is hidden, which is exactly "not hittable"). */
+function overHelp(clientX: number, clientY: number): boolean {
+  if (help.hidden) return false
+  const r = help.getBoundingClientRect()
+  return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom
+}
+
+// ---------- click-through: only opaque pixels of the cat (and his button) capture the mouse ----------
+const overPet = (clientX: number, clientY: number): boolean => view.hit(clientX, clientY) || overHelp(clientX, clientY)
 
 let hover = false
 function setHover(over: boolean): void {
@@ -130,6 +173,11 @@ window.addEventListener('mousemove', (e) => {
   if (!pressed) setHover(overPet(e.clientX, e.clientY))
 })
 window.pet.onPointer((x, y) => {
+  const near = x >= 0 && y >= 0
+  if (near !== pointerNear) {
+    pointerNear = near
+    refreshHelp()
+  }
   if (!pressed) setHover(overPet(x, y))
 })
 
@@ -140,7 +188,7 @@ let press: { x: number; y: number } | null = null
 let dragging = false
 
 host.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !overPet(e.clientX, e.clientY)) return
+  if (e.button !== 0 || overHelp(e.clientX, e.clientY) || !view.hit(e.clientX, e.clientY)) return
   pressed = true
   press = { x: e.screenX, y: e.screenY }
   host.setPointerCapture(e.pointerId)

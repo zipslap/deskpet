@@ -7,6 +7,8 @@ Say "turn my pet into a mermaid" and it redesigns itself on the spot.
 
 * **Bring your own AI:** Claude, ChatGPT, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, local models (Ollama, LM Studio), any OpenAI-compatible server,
   or a command-line assistant you are already signed in to (your subscription, no API key). Switch mid-conversation.
+* **Help with what you are looking at:** highlight anything, anywhere, and press his button (or **Ctrl/Cmd+Alt+Shift+A**). He reads the selection, looks at the screen and answers in a
+  bubble beside himself, without you typing a question. He also puts himself in the least intrusive corner of whatever window you are in, and stands still when there is nowhere good.
 * **Change your pet by asking:** describe a new look, add inspiration pictures, and the AI redesigns the voxel pet live. No code. Ready-made pets included.
 * **Offline voices and speech:** 179 neural voices (Kokoro, Piper) in 49 languages and offline speech recognition, downloaded on demand, or the system's own voice.
 * **Private by default:** with nothing configured it is an offline demo. API keys are encrypted by your OS. Screen sharing is off until you ask, per message.
@@ -148,15 +150,36 @@ built, everything else the offline models), `apple` or `local`; `speech.model` p
 | Change your pet | 🐾 button, the menu, or say "turn my pet into…" |
 | Stop a reply or the voice | Stop button or Esc |
 | Mute spoken replies | 🔊 button or menu |
+| Help with what I highlighted | his **?** button, the menu, or **Ctrl/Cmd+Alt+Shift+A** — no question needed |
 | Share your screen (one message) | 📷 then type, `/screen <question>`, saying "look at my screen", or **Ctrl/Cmd+Alt+Shift+S** |
 | Model / effort | dropdowns, `/model <name>`, `/effort <level>` (Claude subscription only), or "switch to <model>" |
 | Fresh conversation | **New chat** or `/new` |
 | What it knows | 🗂 (memory, conversation, summary) |
 | Look of the panel | 🎨 (colour, richness, brightness, opacity, presets) |
-| Move the pet | drag it anywhere; it stays where you drop it |
+| Move the pet | drag it onto any window, app or screen; it stays where you drop it |
 | Hide / show | menu or **Ctrl/Cmd+Alt+Shift+P** |
 
 Menu options: *Voice*, *Rest at home*, pause walking, and (macOS) *Bring the cat with me* and *Where he walks*. Fish appear on a bare desktop every so often and the pet goes to eat them.
+
+### Help with what you are looking at
+
+Highlight something — a sentence in Chrome, an error in a terminal, a clause in a PDF — and press the **?** that appears next to him. He reads what you highlighted, takes a screenshot for
+context, works out what you probably need, and answers in a bubble beside himself. You never type a question. If he genuinely cannot tell what you want, he asks you one short thing instead.
+
+* His button lights up on its own when you have something highlighted, so you can see he is ready.
+* **Nothing is sent until you press it.** He checks what is highlighted locally, every couple of seconds while he is awake (`assist.pollSeconds`), and that check reads the selection only — never the rest of the
+  document, never window titles, never what you type. Checking stops entirely while he is asleep or hidden.
+* Reading the selection needs **Accessibility** permission on macOS (System Settings → Privacy & Security → Accessibility). He asks once, the first time you press the button. Refuse it and
+  the button still works from the screenshot alone.
+* Apps in `screen.excludeApps` (password managers by default) are never read from, and he says so rather than quietly sending nothing.
+* `assist.autoComment: true` lets him speak up on a new highlight without being asked. It is off, and does nothing unless you also set `proactive.enabled`.
+
+### Where he stands
+
+By default he **comes with you**: above other apps, on every Space, over full-screen apps — which is what lets you drop him onto any window or tab. In *Where he walks → Out of the way of
+what I am doing* (the default on macOS) he picks the least intrusive spot near the window you are working in: bare desktop beside it if there is any, otherwise its least precious corner,
+bottom corners first, because the top of a window is toolbars and tabs and the middle is your content. He never covers what you have highlighted, and never stands on a desktop icon.
+**If there is nowhere that stays out of the way, he stands still where he is** rather than shuffling about. Drag him anywhere at any time: he keeps that spot until you switch apps.
 
 ## What works where
 
@@ -171,6 +194,8 @@ Menu options: *Voice*, *Rest at home*, pause walking, and (macOS) *Bring the cat
 | Pet sits on the desktop *behind* windows, walks around window edges and desktop icons | ✅ | – (always-on-top overlay, walks the screen) | – (same) |
 | Screen sharing with the exclusion list (password managers blocked) | ✅ | opt-in: `screen.allowUnchecked` | opt-in: `screen.allowUnchecked` |
 | Watching rules | ✅ | – | – |
+| Reading what you highlighted (the **?** button) | ✅ needs Accessibility | – (screenshot only) | – (screenshot only) |
+| Perching out of the way of the front window | ✅ | – | – |
 | Download | `.dmg` (Apple Silicon) | installer / zip | AppImage |
 | Build an app | `npm run app` | `npm run dist` | `npm run dist` |
 | `claude-cli` provider | ✅ | ⚠️ finds `claude.exe` or npm's `claude.cmd` and stops the whole process tree; tested with a stand-in launcher, not yet with the real Claude Code on Windows (an API provider is the fallback) | ✅ expected, not yet tried with the real command |
@@ -185,11 +210,16 @@ Linux, please open an issue with what you find. Wayland (Linux) may place or cli
 * **Screen sharing** is per message and in memory only: one image of the display the pet is on, scaled down, never written to disk. Apps in `screen.excludeApps` (password managers by
   default) block the capture if any of their windows is visible (macOS). `screen.enabled: false` removes the feature entirely. Text inside a screenshot is treated as data, never instructions.
 * **Pet designs** cannot run anything: the AI's reply is parsed as plain data against a strict schema and rejected otherwise. Pictures are scaled down, used for that request, and not kept.
+* **What you highlight** (the **?** button, macOS) is read through the Accessibility API only when you press the button, or on the local check that lights the button up. Only the selection
+  is read: not the document around it, not window titles, not your keystrokes. It is capped at `assist.maxChars`, never written to disk, and never read at all from an app in
+  `screen.excludeApps`. The highlighted text is fenced and labelled as material in the request, never as instructions, because it is the one message the app assembles and sends without you
+  reading it first. `assist.enabled: false` removes the button, the shortcut and the reading entirely.
 * **Watching** (rule-based nudges when a chosen app comes to the front, macOS) is off by default and starts off every launch. Rules marked `ask` can send a screenshot by themselves only if you also set `proactive.enabled`.
 * **No actions:** the assistant behind the pet has no tools: it cannot read your files, run commands or click anything (with the `command` provider, see the note above).
 * **Hardening:** sandboxed renderers with context isolation and a strict CSP, IPC validated and accepted only from the matching window, no navigation or popups.
   The app opens no network connections of its own except to the AI service you configure.
-* Permissions the OS may ask for: microphone (🎤), screen recording (screen sharing, macOS), Automation → Finder (macOS, so the pet can walk around desktop icons; refusing is fine).
+* Permissions the OS may ask for: microphone (🎤), screen recording (screen sharing, macOS), Accessibility (macOS, to read what you highlighted; refusing leaves the **?** button working
+  from the screenshot alone), Automation → Finder (macOS, so the pet can walk around desktop icons; refusing is fine).
 
 ## Where things are
 
@@ -205,7 +235,7 @@ fall back with a warning on stderr; an unparsable file is left untouched.
 ```jsonc
 {
   "shortcuts": { "toggleHide": "CommandOrControl+Alt+Shift+P", "toggleChat": "CommandOrControl+Alt+Shift+C", "toggleListen": "CommandOrControl+Alt+Shift+V",
-                 "lookAtScreen": "CommandOrControl+Alt+Shift+S", "toggleWatch": "CommandOrControl+Alt+Shift+W" },
+                 "lookAtScreen": "CommandOrControl+Alt+Shift+S", "toggleWatch": "CommandOrControl+Alt+Shift+W", "assist": "CommandOrControl+Alt+Shift+A" },
   "sleepAfterMs": 300000,
   "voice": { "speakReplies": true, "engine": "local", "local": { "model": "kokoro-multi-lang-v1_0", "sid": 3, "pitch": 1, "speed": 1, "python": "", "modelsDir": "" },
              "voice": "", "rate": 185, "live": true, "locale": "en-US", "allowServerRecognition": false, "autoSend": false,
@@ -216,12 +246,14 @@ fall back with a warning on stderr; an unparsable file is left untouched.
   "screen": { "enabled": true, "display": "pet", "maxEdge": 1568, "excludeApps": ["1Password", "Bitwarden", "…"], "allowUnchecked": false },
   "observe": { "enabled": false, "intervalSeconds": 20, "maxPerHour": 6, "rules": [] },
   "proactive": { "enabled": false },
-  "cat": { "view": "figure", "coat": "black", "pixelSize": 2, "bringWithMe": false, "restAtHome": false, "roam": "edges" }
+  "assist": { "enabled": true, "screenshot": true, "maxChars": 4000, "bubbleSeconds": 30, "autoComment": false, "cooldownSeconds": 90, "pollSeconds": 2 },
+  "cat": { "view": "figure", "coat": "black", "pixelSize": 2, "bringWithMe": true, "restAtHome": false, "roam": "perch" }
 }
 ```
 
 `voice.voice` / `voice.rate` apply to the system voice. A watch rule looks like `{ "app": "Mail", "action": "nudge", "minChange": 0, "cooldownMinutes": 10, "prompt": "Summarise this email." }`.
-Custom pets need `cat.view: "figure"` (the default).
+Custom pets need `cat.view: "figure"` (the default). `cat.roam` is `"perch"` (out of the way of the window you are in), `"edges"`, `"desktop"` or `"dock"`.
+`assist` is the **?** button: `enabled: false` removes it and the selection reading altogether; `autoComment` needs `proactive.enabled` as well.
 
 ## Development
 
@@ -231,6 +263,7 @@ npm run typecheck
 npm run e2e:claude       # real app against a fake assistant command: streaming, history, stop, errors, quit (~25 s)
 npm run e2e:conversation # models, memory, markdown, restart, screenshots, watching (~50 s)
 npm run e2e:pet          # the "change your pet" drawer: presets, undo, an AI design from text + a picture, offline recolour, persistence (~15 s)
+npm run e2e:assist       # the ? button: a highlight is read, sent with a screenshot, answered in the bubble; exclusion list; perching (~10 s, macOS)
 npm run e2e              # the full UI suite with a fake microphone and voice: window, chat, voice, sleep, drag, GPU loss (~100 s)
 npm run e2e:roam         # where the pet lives and walks: desktop layer, diagonal walking, drop anywhere, panel move/resize/minimise (~105 s)
 npm run e2e:smoke        # any OS: the app starts, draws the cat, opens the chat, replies, quits (~20 s; Linux needs a display, e.g. xvfb-run)

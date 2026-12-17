@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'"
+    />
+    <title>What your pet found</title>
+    <link rel="stylesheet" href="./bubble.css" />
+  </head>
+  <body>
+    <div class="balloon" role="status" aria-live="polite" aria-label="Your pet's answer">
+      <header>
+        <span id="note" class="note"></span>
+        <button id="chat" type="button" title="Carry on about this in the chat panel">chat</button>
+        <button id="close" type="button" title="Dismiss" aria-label="Dismiss">x</button>
+      </header>
+      <div id="body" class="body">
+        <span id="dots" class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>
+      </div>
+      <div class="tail" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <script type="module" src="./bubble.ts"></script>
+  </body>
+</html>

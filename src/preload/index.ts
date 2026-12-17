@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { parseAssistState, type AssistUiState } from '../shared/assist-types'
 import { parsePetSpec, type PetSpec } from '../shared/cat3d/pet-spec'
 import { Channels, parsePetBadge, parseStateMessage, type PetBadge, type PetStateMessage } from '../shared/ipc'
 
@@ -23,6 +24,13 @@ contextBridge.exposeInMainWorld('pet', {
       if (typeof p?.x === 'number' && typeof p.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)) cb(p.x, p.y)
     })
   },
+  onAssist: (cb: (a: AssistUiState) => void): void => {
+    ipcRenderer.on(Channels.petAssistState, (_e, payload: unknown) => {
+      const a = parseAssistState(payload)
+      if (a) cb(a)
+    })
+  },
+  assist: (): void => ipcRenderer.send(Channels.petAssist),
   onBadge: (cb: (b: PetBadge) => void): void => {
     ipcRenderer.on(Channels.petBadge, (_e, payload: unknown) => {
       const b = parsePetBadge(payload)

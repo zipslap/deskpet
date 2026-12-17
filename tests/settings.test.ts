@@ -193,12 +193,12 @@ describe('parseSettings: ai', () => {
 
 describe('parseSettings: cat', () => {
   it('defaults to the standing figure at chunky pixels', () => {
-    expect(DEFAULT_SETTINGS.cat).toEqual({ view: 'figure', coat: 'black', pixelSize: 2, bringWithMe: false, restAtHome: false, roam: 'edges' })
+    expect(DEFAULT_SETTINGS.cat).toEqual({ view: 'figure', coat: 'black', pixelSize: 2, bringWithMe: true, restAtHome: false, roam: 'perch' })
     expect(parseSettings({ voice: {} }).settings.cat).toEqual(DEFAULT_SETTINGS.cat)
   })
   it('accepts valid overrides', () => {
     const { settings, warnings } = parseSettings({ cat: { view: 'sprite', coat: 'orange', pixelSize: 1 } })
-    expect(settings.cat).toEqual({ view: 'sprite', coat: 'orange', pixelSize: 1, bringWithMe: false, restAtHome: false, roam: 'edges' })
+    expect(settings.cat).toEqual({ view: 'sprite', coat: 'orange', pixelSize: 1, bringWithMe: true, restAtHome: false, roam: 'perch' })
     expect(warnings).toEqual([])
   })
   it.each(['black', 'grey', 'orange', 'white', 'blue'])('accepts coat %s', (coat) => {
@@ -320,19 +320,24 @@ describe('parseSettings: observe and proactive', () => {
 })
 
 describe('parseSettings: where the cat lives', () => {
-  it('defaults: a desktop pet that walks around the edges of your windows and does not follow you over other apps', () => {
-    expect(DEFAULT_SETTINGS.cat.bringWithMe).toBe(false)
-    expect(DEFAULT_SETTINGS.cat.roam).toBe('edges')
+  it('defaults: he comes with you over other apps, and perches out of the way of whatever you are working in', () => {
+    expect(DEFAULT_SETTINGS.cat.bringWithMe).toBe(true)
+    expect(DEFAULT_SETTINGS.cat.roam).toBe('perch')
   })
   it('accepts the other choices', () => {
-    const { settings, warnings } = parseSettings({ cat: { bringWithMe: true, roam: 'dock' } })
-    expect(settings.cat).toMatchObject({ bringWithMe: true, roam: 'dock' })
+    const { settings, warnings } = parseSettings({ cat: { bringWithMe: false, roam: 'dock' } })
+    expect(settings.cat).toMatchObject({ bringWithMe: false, roam: 'dock' })
+    expect(warnings).toEqual([])
+  })
+  it.each(['perch', 'edges', 'desktop', 'dock'])('accepts roam %s', (roam) => {
+    const { settings, warnings } = parseSettings({ cat: { roam } })
+    expect(settings.cat.roam).toBe(roam)
     expect(warnings).toEqual([])
   })
   it.each([['bringWithMe', 'yes'], ['bringWithMe', 1], ['roam', 'sky'], ['roam', true]])('rejects cat.%s = %j', (k, bad) => {
     const { settings, warnings } = parseSettings({ cat: { [k as string]: bad } })
-    expect(settings.cat.bringWithMe).toBe(false)
-    expect(settings.cat.roam).toBe('edges')
+    expect(settings.cat.bringWithMe).toBe(true)
+    expect(settings.cat.roam).toBe('perch')
     expect(warnings).toHaveLength(1)
   })
 })
@@ -375,5 +380,49 @@ describe('parseSettings: speech and cross-platform paths', () => {
   it('accepts a Windows program path for ai.command', () => {
     expect(parseSettings({ ai: { command: 'C:\\Program Files\\gemini\\gemini.exe' } }).settings.ai.command).toBe('C:\\Program Files\\gemini\\gemini.exe')
     expect(parseSettings({ ai: { command: 'C:\\a\\..\\gemini.exe' } }).warnings).toHaveLength(1)
+  })
+})
+
+describe('parseSettings: the help button (assist)', () => {
+  it('defaults: on, with a screenshot, and never unprompted', () => {
+    expect(DEFAULT_SETTINGS.assist).toEqual({ enabled: true, screenshot: true, maxChars: 4000, bubbleSeconds: 30, autoComment: false, cooldownSeconds: 90, pollSeconds: 2 })
+  })
+  it('has its own global shortcut, distinct from the others', () => {
+    expect(DEFAULT_SETTINGS.shortcuts.assist).toBe('CommandOrControl+Alt+Shift+A')
+    const all = Object.values(DEFAULT_SETTINGS.shortcuts)
+    expect(new Set(all).size).toBe(all.length)
+  })
+  it('accepts a valid shortcut override', () => {
+    const { settings, warnings } = parseSettings({ shortcuts: { assist: 'CommandOrControl+Shift+H' } })
+    expect(settings.shortcuts.assist).toBe('CommandOrControl+Shift+H')
+    expect(warnings).toEqual([])
+  })
+  it('accepts valid overrides', () => {
+    const { settings, warnings } = parseSettings({ assist: { enabled: false, maxChars: 500, autoComment: true, pollSeconds: 3 } })
+    expect(settings.assist).toMatchObject({ enabled: false, maxChars: 500, autoComment: true, pollSeconds: 3 })
+    expect(warnings).toEqual([])
+  })
+  it.each([['enabled', 'yes'], ['screenshot', 1], ['autoComment', null]])('rejects assist.%s = %j', (k, bad) => {
+    const { settings, warnings } = parseSettings({ assist: { [k as string]: bad } })
+    expect(settings.assist).toEqual(DEFAULT_SETTINGS.assist)
+    expect(warnings).toHaveLength(1)
+  })
+  it.each([
+    ['maxChars', 99], ['maxChars', 8001], ['maxChars', 'lots'],
+    ['bubbleSeconds', 4], ['bubbleSeconds', 601],
+    ['cooldownSeconds', 9], ['cooldownSeconds', 3601],
+    ['pollSeconds', 0], ['pollSeconds', 31]
+  ])('rejects assist.%s = %j and keeps the default', (k, bad) => {
+    const { settings, warnings } = parseSettings({ assist: { [k as string]: bad } })
+    expect(settings.assist).toEqual(DEFAULT_SETTINGS.assist)
+    expect(warnings).toHaveLength(1)
+  })
+  it('rejects a non-object', () => {
+    const { settings, warnings } = parseSettings({ assist: 'on' })
+    expect(settings.assist).toEqual(DEFAULT_SETTINGS.assist)
+    expect(warnings).toEqual(['"assist" must be an object'])
+  })
+  it('caps a highlight at 8000 characters however it is configured', () => {
+    expect(parseSettings({ assist: { maxChars: 100000 } }).settings.assist.maxChars).toBe(4000)
   })
 })

@@ -58,6 +58,14 @@ export const Channels = {
   chatSetupVoicesCancel: 'chat:setup-voices-cancel',
   petSpec: 'pet:spec', // main -> pet renderer: the pet spec to draw (or null for the default)
   petBadge: 'pet:badge', // main -> pet renderer: PetBadge
+  petAssist: 'pet:assist', // pet renderer -> main: the help button was pressed ("look at what I highlighted")
+  petAssistState: 'pet:assist-state', // main -> pet renderer: AssistUiState
+  // answer bubble (its own small window beside the pet)
+  bubbleReady: 'bubble:ready', // bubble renderer -> main: send me the current message
+  bubbleMessage: 'bubble:message', // main -> bubble renderer: BubbleMessage
+  bubbleDismiss: 'bubble:dismiss', // bubble renderer -> main: close the bubble
+  bubbleOpenChat: 'bubble:open-chat', // bubble renderer -> main: move this answer into the chat panel
+  bubbleSize: 'bubble:size', // bubble renderer -> main: { h } the height its content actually needs
   petE2E: 'pet:e2e' // pet renderer -> main: test commands; the main process ignores it unless PET_E2E=1
 } as const
 

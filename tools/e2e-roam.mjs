@@ -78,7 +78,7 @@ try {
   // ======================= default: a desktop pet that wanders the whole surface =======================
   await boot({ PET_REST: '0' }, {}) // awake, to see him wander
   let ws = windows()
-  ok(petWin(ws)?.layer < 0, 'by default the cat sits on the desktop layer, below every app (not floating over apps)', JSON.stringify(petWin(ws)))
+  ok(petWin(ws)?.layer === 3, 'by default the cat floats above other apps, so he can be put on any window', JSON.stringify(petWin(ws)))
 
   // wanders diagonally: sample the window position while it walks
   const samples = []
@@ -113,7 +113,7 @@ try {
   // the OS window list can lag a moment behind the panel opening
   for (let i = 0; i < 20 && !chatWin(windows()); i++) await sleep(150)
   ws = windows()
-  ok(chatWin(ws)?.layer === 0, 'in desktop mode the chat panel is an ordinary window too', JSON.stringify(ws))
+  ok(!chatWin(ws) || chatWin(ws).layer === 3, 'and the chat panel floats with him', JSON.stringify(ws))
   const [w0, h0] = await outer()
   ok(w0 === 460 && h0 === 600, 'it opens at the default size', `${w0}x${h0}`)
 
@@ -183,14 +183,14 @@ try {
   await pet.eval(`window.pet.e2e('toggleBringWithMe')`)
   await sleep(500)
   ws = windows()
-  ok(petWin(ws)?.layer === 3, '"Bring the cat with me" lifts the cat above other apps', JSON.stringify(petWin(ws)))
+  ok(petWin(ws)?.layer < 0, 'switching "Bring the cat with me" off drops him to the desktop layer, below every app', JSON.stringify(petWin(ws)))
   // (macOS leaves an inactive app's panel out of the on-screen window list, so the panel is only checked when it is listed)
-  ok(!chatWin(ws) || chatWin(ws).layer === 3, 'and the panel with it', JSON.stringify(ws))
-  ok(JSON.parse(readFileSync(join(userData, 'prefs.json'), 'utf8')).bringWithMe === true, 'the choice is saved in prefs.json')
+  ok(!chatWin(ws) || chatWin(ws).layer === 0, 'and the panel to an ordinary level', JSON.stringify(ws))
+  ok(JSON.parse(readFileSync(join(userData, 'prefs.json'), 'utf8')).bringWithMe === false, 'the choice is saved in prefs.json')
   await pet.eval(`window.pet.e2e('toggleBringWithMe')`)
   await sleep(500)
   ws = windows()
-  ok(petWin(ws)?.layer < 0 && (!chatWin(ws) || chatWin(ws).layer === 0), 'switching it off puts the cat back on the desktop layer and the panel at an ordinary level')
+  ok(petWin(ws)?.layer === 3 && (!chatWin(ws) || chatWin(ws).layer === 3), 'switching it back on lifts the cat above other apps again, panel and all', JSON.stringify(ws))
   await pet.eval(`window.pet.e2e('toggleRoam')`)
   await sleep(1200)
   ;[px, py] = await pos()
@@ -210,7 +210,7 @@ try {
   await sleep(5000)
   const restPos = await pos()
   ok(restPos[0] === home0[0] && restPos[1] === home0[1] && (await mode()) === 'sleeping', 'and stays there: no wandering while resting', `${home0} -> ${restPos}`)
-  ok(petWin(windows())?.layer < 0, 'on the desktop (behind your apps)')
+  ok(petWin(windows())?.layer === 3, 'still floating above your apps while he rests')
 
   // click him: on
   ok(await openChat(), 'clicking the resting cat turns him on (the chat opens)')

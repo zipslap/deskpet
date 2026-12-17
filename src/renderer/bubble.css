@@ -1,0 +1,91 @@
+/* The answer bubble: a small speech balloon beside the pet, in the same hard-pixel style as the chat panel.
+   No soft shadows, no rounded corners, the cat's outline blue, and a stepped tail pointing at him. */
+:root {
+  color-scheme: light dark;
+  --outline: #14305a;
+  --plate: hsl(125 34% 90%);
+  --line: hsl(125 42% 60%);
+  --fg: #14213a;
+  --muted: #4a5670;
+  --err-fg: #a02121;
+  --px: 4px;
+  --notch: 0 -2px 0 0 var(--outline), 0 2px 0 0 var(--outline), -2px 0 0 0 var(--outline), 2px 0 0 0 var(--outline);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --outline: #0b1830; --plate: hsl(125 14% 18%); --line: hsl(125 20% 34%); --fg: #e8eef7; --muted: #9fb0c8; --err-fg: #ffb4b4; }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, Monaco, monospace;
+  color: var(--fg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The window is bigger than the balloon: the transparent margin holds the hard drop shadow and the tail. */
+.balloon {
+  position: absolute;
+  inset: 8px 8px 18px 8px;
+  display: flex;
+  flex-direction: column;
+  background: var(--plate);
+  box-shadow: var(--notch);
+  filter: drop-shadow(var(--px) var(--px) 0 rgba(10, 24, 48, 0.28));
+  animation: pop 120ms steps(3);
+}
+@keyframes pop { from { transform: scale(0.82); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .balloon { animation: none; } }
+
+/* A stepped tail, drawn as three stacked blocks so it stays pixel-sharp. Flipped by [data-side] when he is on the right. */
+.tail { position: absolute; bottom: -16px; left: 22px; width: 24px; height: 16px; }
+.tail i { position: absolute; display: block; background: var(--plate); box-shadow: 0 2px 0 0 var(--outline), -2px 0 0 0 var(--outline), 2px 0 0 0 var(--outline); }
+.tail i:nth-child(1) { left: 0; top: 0; width: 18px; height: 6px; box-shadow: 0 0 0 0 transparent; }
+.tail i:nth-child(2) { left: 0; top: 6px; width: 12px; height: 5px; box-shadow: 0 2px 0 0 var(--outline), -2px 0 0 0 var(--outline), 2px 0 0 0 var(--outline); }
+.tail i:nth-child(3) { left: 0; top: 11px; width: 6px; height: 5px; box-shadow: 0 2px 0 0 var(--outline), -2px 0 0 0 var(--outline), 2px 0 0 0 var(--outline); }
+body[data-side='right'] .tail { left: auto; right: 22px; transform: scaleX(-1); }
+body[data-below='1'] .balloon { inset: 18px 8px 8px 8px; }
+body[data-below='1'] .tail { bottom: auto; top: -16px; transform: scaleY(-1); }
+body[data-below='1'][data-side='right'] .tail { transform: scale(-1, -1); }
+
+header {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 6px 4px 8px;
+  border-bottom: 2px solid var(--line);
+  flex: none;
+}
+.note { flex: 1; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button {
+  font: inherit; cursor: pointer; border: 0; padding: 1px 6px; flex: none;
+  background: var(--plate); color: var(--fg); box-shadow: var(--notch);
+}
+button:hover { background: var(--line); }
+button:focus-visible { outline: 2px solid var(--outline); outline-offset: 2px; }
+
+.body {
+  padding: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.body::-webkit-scrollbar { width: 8px; }
+.body::-webkit-scrollbar-thumb { background: var(--line); }
+body[data-phase='error'] .body { color: var(--err-fg); }
+
+/* "thinking": three blocks stepping, same beat as the cat's own animations */
+.dots { display: inline-flex; gap: 4px; padding: 2px 0; }
+.dots i { width: 6px; height: 6px; background: var(--muted); animation: blink 900ms steps(2) infinite; }
+.dots i:nth-child(2) { animation-delay: 150ms; }
+.dots i:nth-child(3) { animation-delay: 300ms; }
+@keyframes blink { from { opacity: 0.25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.6; } }
+.dots[hidden] { display: none; }
