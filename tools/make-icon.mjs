@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { encodePng } from './png.mjs'
 
 const N = 32
@@ -71,7 +72,7 @@ function scaled(size) {
     }
   return encodePng({ width: size, height: size, data })
 }
-const out = new URL('../assets/icon/', import.meta.url).pathname
+const out = fileURLToPath(new URL('../assets/icon/', import.meta.url))
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'deskpet.png'), scaled(1024))
 const set_ = join(out, 'deskpet.iconset')

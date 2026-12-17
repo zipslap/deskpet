@@ -8,14 +8,14 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 if (process.platform !== 'darwin') {
   console.log('npm run app builds a macOS .app, so it only runs on a Mac. On Windows and Linux start DeskPet with: npm start')
   process.exit(0)
 }
 
-const root = resolve(new URL('..', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'node_modules/electron/dist/Electron.app')
 const dest = join(homedir(), 'Applications', 'DeskPet.app')
 const icon = join(root, 'assets/icon/deskpet.icns')
@@ -50,6 +50,7 @@ mkdirSync(app)
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'deskpet', version: '1.0.0', type: 'module', main: 'main.mjs' }, null, 2) + '\n')
 writeFileSync(join(app, 'main.mjs'), `import ${JSON.stringify(pathToFileURL(join(root, 'out/main/index.js')).href)}\n`)
 
+run('xattr', '-cr', dest) // codesign refuses resource forks / Finder metadata picked up while copying
 run('codesign', '--force', '--deep', '--sign', '-', dest) // ad hoc: you built it, so it only ever runs on this Mac
 console.log(`built ${dest}`)
 
