@@ -84,6 +84,11 @@ const settingsBtn = $<HTMLButtonElement>('settings')
 installPixelShapes()
 for (const [id, icon] of [['setup-btn', 'plug'], ['pet-btn', 'paw'], ['data-btn', 'data'], ['theme-btn', 'palette'], ['watch-btn', 'eye'], ['mute', 'speaker'], ['quit', 'house'], ['collapse', 'minimise'], ['close', 'close'], ['cam', 'camera'], ['mic', 'mic']] as const) setIcon($(id), icon)
 setIcon(action, 'send', true)
+/** The word under a composer button, kept in step with what the button does right now. */
+const setCap = (btn: HTMLElement, text: string): void => {
+  const l = btn.querySelector('.lbl')
+  if (l) l.textContent = text
+}
 
 let busy = false
 let chatStatus: ChatSnapshot['status'] = 'idle'
@@ -335,6 +340,7 @@ function renderVoice(v: VoiceUiState): void {
   mic.setAttribute('aria-label', micLabel)
   mic.title = !v.canListen && !listening && !v.live ? 'Voice input is not set up (the speech helper is not built)' : micLabel
   setIcon(mic, v.live ? (listening ? 'stop' : 'hand') : listening ? 'stop' : 'mic', listening || v.live)
+  setCap(mic, listening ? 'Stop' : 'Talk')
   meterfill.style.width = `${Math.round(v.level * 100)}%`
 
   mute.setAttribute('aria-pressed', String(v.muted))
@@ -382,6 +388,7 @@ function syncAction(): void {
   const listening = voice.phase !== 'idle'
   if (busy || voice.speaking) {
     setIcon(action, 'stop', true)
+    setCap(action, 'Stop')
     action.setAttribute('aria-label', 'Stop')
     action.title = 'Stop'
     action.type = 'button'
@@ -389,6 +396,7 @@ function syncAction(): void {
     action.disabled = false
   } else {
     setIcon(action, 'send', true)
+    setCap(action, 'Send')
     action.setAttribute('aria-label', 'Send')
     action.title = 'Send (Enter)'
     action.type = 'submit'
