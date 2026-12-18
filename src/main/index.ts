@@ -650,7 +650,11 @@ async function assistNow(automatic = false): Promise<void> {
   const settings = settingsRef
   if (!pet || pet.isHidden || !session || !settings || !assistEnabled) return
   if (assistBusy) return
-  if (session.busy || screenBusy) return void bubbleSay('One moment - I am still on the last one.', 'done')
+  if (session.busy || screenBusy) {
+    // Never clobber an answer that is still arriving: it would wipe the half-written reply out of the balloon.
+    if (!assistAnswer) bubbleSay('One moment - I am still on the last one.', 'done')
+    return
+  }
 
   assistBusy = true
   setAssistState({ busy: true })
@@ -716,11 +720,16 @@ async function assistNow(automatic = false): Promise<void> {
     bubbleSay('', 'thinking', note)
     log('assist', { app, chars: text.trim().length, screenshot: attachment !== undefined, automatic, trusted })
     if (shotError) session.notice(shotError, true)
-    session.send(buildAssistPrompt(ctx), attachment)
+    if (session.send(buildAssistPrompt(ctx), attachment) !== 'ok') {
+      // something else got in first while the screen was being read
+      assistAnswer = null
+      assistTurnPending = false
+      return void bubbleSay('You asked me something else first - ask me again when that one is done.', 'done')
+    }
     session.notice(note)
   } finally {
     assistBusy = false
-    setAssistState({ busy: false })
+    setAssistState({ busy: assistAnswer !== null })
   }
 }
 
@@ -1350,6 +1359,7 @@ app.whenReady().then(() => {
           else if (outcome === 'cancelled') bubble?.close()
           else bubbleSay(text.trim() || 'That did not come back - have a look in the chat panel.', 'error', note)
           assistAnswer = null
+          setAssistState({ busy: false })
         }
       }
     },
@@ -1398,7 +1408,9 @@ app.whenReady().then(() => {
   // The answer balloon beside him: created when there is something to say, destroyed when there is not.
   bubble = new BubbleWindow(() => pet!.getBounds(), {
     onClose: () => {
+      // dismissed (or faded) - the reply may still be arriving, and still lands in the transcript
       assistAnswer = null
+      setAssistState({ busy: false })
     },
     onOpenChat: () => {
       chat?.open() // the question and the answer are both already in the transcript
