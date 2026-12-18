@@ -64,7 +64,8 @@ window.bubble.onMessage((m) => {
   if (m.text !== text) {
     text = m.text
     // textContent, never innerHTML: the answer is model output and is shown as plain text, markdown and all.
-    bodyEl.textContent = text
+    // Trailing blank lines are trimmed, or they inflate the balloon with empty space over the user's work.
+    bodyEl.textContent = text.replace(/\s+$/, '')
   }
   reportHeight()
   // follow a stream as it arrives, unless the user has scrolled up to read something
