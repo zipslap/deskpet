@@ -16,17 +16,21 @@
       </div>
       <div class="plate">
       <header>
-        <span id="title" class="title">Chat</span>
-        <span id="status" class="status" aria-live="polite"></span>
-        <button id="setup-btn" type="button" class="icon" aria-label="Set up: connect an AI, get voices" aria-expanded="false" aria-controls="setupbar" title="Set up: connect an AI and download offline voices">🔌</button>
-        <button id="pet-btn" type="button" class="icon" aria-label="Change your pet" aria-expanded="false" aria-controls="petbar" title="Change your pet: restyle it from a description and pictures">🐾</button>
-        <button id="data-btn" type="button" class="icon" aria-label="What the pet remembers" aria-expanded="false" aria-controls="databar" title="What the pet remembers about you (memory, conversation, summary)">🗂</button>
-        <button id="theme-btn" type="button" class="icon" aria-label="Customise the look" aria-expanded="false" aria-controls="themebar" title="Customise the look">🎨</button>
-        <button id="watch-btn" type="button" class="icon" aria-label="Watch for my rules" aria-pressed="false" title="Watch for my rules" hidden>👁</button>
-        <button id="mute" type="button" class="icon" aria-label="Mute spoken replies" aria-pressed="false" title="Spoken replies: on">🔊</button>
-        <button id="quit" type="button" class="icon" aria-label="Put the cat away (turns him fully off)" title="Put him away: quit completely (he can be opened again from his house)">🏠</button>
-        <button id="collapse" type="button" class="icon" aria-label="Minimise to the title bar" aria-pressed="false" title="Minimise (click again to restore)">▁</button>
-        <button id="close" type="button" class="icon" aria-label="Close chat" title="Close (Esc)">✕</button>
+        <div class="hrow">
+          <span id="title" class="title">Chat</span>
+          <span id="status" class="status" aria-live="polite"></span>
+          <button id="collapse" type="button" class="icon" aria-label="Minimise to the title bar" aria-pressed="false" title="Minimise (click again to restore)">▁</button>
+          <button id="close" type="button" class="icon" aria-label="Close chat" title="Close (Esc)">✕</button>
+        </div>
+        <div class="tools">
+          <button id="setup-btn" type="button" class="icon cap" aria-label="Set up: connect an AI, get voices" aria-expanded="false" aria-controls="setupbar" title="Set up: connect an AI and download offline voices"><i class="gl"></i><i class="lbl">Set up</i></button>
+          <button id="pet-btn" type="button" class="icon cap" aria-label="Change your pet" aria-expanded="false" aria-controls="petbar" title="Change your pet: restyle it from a description and pictures"><i class="gl"></i><i class="lbl">Pet</i></button>
+          <button id="data-btn" type="button" class="icon cap" aria-label="What the pet remembers" aria-expanded="false" aria-controls="databar" title="What the pet remembers about you (memory, conversation, summary)"><i class="gl"></i><i class="lbl">Memory</i></button>
+          <button id="theme-btn" type="button" class="icon cap" aria-label="Customise the look" aria-expanded="false" aria-controls="themebar" title="Customise the look"><i class="gl"></i><i class="lbl">Look</i></button>
+          <button id="watch-btn" type="button" class="icon cap" aria-label="Watch for my rules" aria-pressed="false" title="Watch for my rules" hidden><i class="gl"></i><i class="lbl">Watch</i></button>
+          <button id="mute" type="button" class="icon cap" aria-label="Mute spoken replies" aria-pressed="false" title="Spoken replies: on"><i class="gl"></i><i class="lbl">Sound</i></button>
+          <button id="quit" type="button" class="icon cap" aria-label="Put the cat away (turns him fully off)" title="Put him away: quit completely (he can be opened again from his house)"><i class="gl"></i><i class="lbl">Away</i></button>
+        </div>
       </header>
       <section id="databar" class="databar" aria-label="What the pet remembers" hidden>
         <h3>Memory <span id="data-memory-note" class="muted"></span></h3>

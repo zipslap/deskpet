@@ -77,7 +77,8 @@ export function installPixelShapes(): void {
 
 /** Give a button its pixel icon (dark ink normally, white on a coloured button). */
 export function setIcon(btn: HTMLElement, name: IconName, light = false): void {
-  btn.textContent = ''
+  // Clear the fallback glyph, but keep element children: a labelled tool holds its disc box and its caption.
+  for (const node of Array.from(btn.childNodes)) if (node.nodeType === Node.TEXT_NODE) node.remove()
   btn.dataset['icon'] = name
   btn.style.setProperty('--icon', `url("${iconUrl(name, light ? '#ffffff' : '#14305a')}")`)
 }

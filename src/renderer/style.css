@@ -84,19 +84,37 @@ body {
 .badge[hidden] { display: none; }
 .badge[data-kind='nudge'] { background: #c2873b; }
 
-/* The help button: his own little "?" badge, bottom-left of his window so it never covers his face. It is the one thing
-   besides his body that takes the mouse, and only while it is shown (see HELP_BOX in main.ts, which must match these numbers). */
+/* The help button: a little speech balloon of his own, drawn in the same hard-pixel style and palette as the answer
+   balloon it opens, with a stepped tail pointing back at him - press the small balloon, get the big one. Bottom-left
+   of his window so it never covers his face. It is the one thing in this window that is not the cat. */
 .help {
-  position: fixed; left: 2px; bottom: 2px; width: 26px; height: 26px; padding: 0;
-  font: 700 15px/1 ui-monospace, 'SF Mono', Menlo, monospace;
-  color: #fff; background: #14305a; border: 0; cursor: pointer;
-  box-shadow: 0 0 0 2px #3f86e0;
+  --bal-outline: #14305a;
+  --bal-plate: hsl(125 34% 90%);
+  --bal-ink: #14213a;
+  position: fixed; left: 2px; bottom: 3px; width: 30px; height: 22px; padding: 0;
+  font: 700 13px/21px ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--bal-ink); background: var(--bal-plate); border: 0; cursor: pointer;
+  box-shadow: 0 -2px 0 0 var(--bal-outline), 0 2px 0 0 var(--bal-outline), -2px 0 0 0 var(--bal-outline), 2px 0 0 0 var(--bal-outline);
   image-rendering: pixelated;
 }
+/* Two stepped blocks off the balloon's top-right corner: the tail, pointing up at the cat standing beside it, the way
+   a speech balloon points at whoever is talking. The first sits over the balloon's own top line so they read as one shape. */
+.help::before, .help::after {
+  content: ''; position: absolute; display: block; background: var(--bal-plate);
+  box-shadow: 0 -2px 0 0 var(--bal-outline), -2px 0 0 0 var(--bal-outline), 2px 0 0 0 var(--bal-outline);
+}
+.help::before { right: 4px; top: -4px; width: 8px; height: 5px; }
+.help::after { right: 4px; top: -7px; width: 4px; height: 4px; }
 .help[hidden] { display: none; }
-.help:hover { background: #3f86e0; box-shadow: 0 0 0 2px #14305a; }
+.help:hover { --bal-plate: hsl(125 42% 78%); }
 /* Something is highlighted right now: he is ready to act on it. */
-.help[data-ready='1'] { background: #c2873b; box-shadow: 0 0 0 2px #14305a; animation: nudge-pulse 1.4s steps(2) infinite; }
-.help[data-busy='1'] { background: #4a5670; cursor: progress; animation: none; }
-@keyframes nudge-pulse { from { box-shadow: 0 0 0 2px #14305a; } to { box-shadow: 0 0 0 4px #c2873b; } }
+.help[data-ready='1'] { --bal-plate: #f3d089; animation: nudge-pulse 1.4s steps(2) infinite; }
+.help[data-busy='1'] { --bal-plate: #c3cbd8; cursor: progress; animation: none; }
+@keyframes nudge-pulse { from { color: var(--bal-ink); } to { color: #a8651b; } }
 @media (prefers-reduced-motion: reduce) { .help[data-ready='1'] { animation: none; } }
+@media (prefers-color-scheme: dark) {
+  .help { --bal-outline: #0b1830; --bal-plate: hsl(125 14% 22%); --bal-ink: #e8eef7; }
+  .help:hover { --bal-plate: hsl(125 20% 34%); }
+  .help[data-ready='1'] { --bal-plate: #6b5220; }
+  .help[data-busy='1'] { --bal-plate: #3a4152; }
+}

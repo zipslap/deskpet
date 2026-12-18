@@ -45,9 +45,14 @@ html, body {
   box-shadow: var(--notch);
   margin: 0;
 }
-header { display: flex; align-items: center; gap: 3px; padding: 6px 6px 5px 10px; border-bottom: 2px solid var(--line); }
+/* Two rows: the title and the window controls where everyone expects them, then the tools, each with a small label
+   under its disc so it says what it does instead of being one more identical circle. */
+header { display: flex; flex-direction: column; gap: 5px; padding: 6px 6px 5px 10px; border-bottom: 2px solid var(--line); }
+.hrow { display: flex; align-items: center; gap: 3px; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px; }
+body.collapsed .tools { display: none !important; }
 .title { font-weight: 700; }
-.status { flex: 1; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { flex: 1; margin-left: 7px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button { font: inherit; cursor: pointer; border: 0; }
 button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--user); outline-offset: 2px; }
 /* ---- round pixel buttons: a stepped circle (outline ring + fill) with a 9x9 pixel icon, all hard pixels ---- */
@@ -68,6 +73,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .mic::before, .send::before { clip-path: var(--disc-17); }
 .mic::after, .send::after { clip-path: var(--disc-17-in); background-size: 18px 18px, auto; }
 .icon:hover, .icon[aria-expanded='true'], .mic:hover:not(:disabled) { --btn-fill: color-mix(in srgb, var(--bubble), white 35%); }
+/* A labelled tool: the same 26 px disc, pinned to the top of a taller button, with its name beneath. */
+.icon.cap { width: auto; min-width: 30px; height: auto; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.icon.cap::before, .icon.cap::after { inset: 0 auto auto 50%; width: 26px; height: 26px; transform: translateX(-50%); }
+.icon.cap .gl { display: block; width: 26px; height: 26px; }
+.icon.cap .lbl { font-size: 9px; line-height: 10px; font-style: normal; color: var(--muted); white-space: nowrap; }
+.icon.cap:hover .lbl, .icon.cap[aria-expanded='true'] .lbl { color: var(--fg); }
 .icon:active, .mic:active:not(:disabled), .send:active:not(:disabled) { transform: translateY(2px); }
 button.icon:focus-visible, button.mic:focus-visible, button.send:focus-visible { outline: none; --ring: var(--user); }
 

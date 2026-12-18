@@ -142,7 +142,8 @@ try {
   ok(await boot(), 'app starts and the chat opens')
 
   // ---------- model bar ----------
-  ok(await chat.eval(`!document.getElementById('modelbar').hidden`), 'the model/effort bar is shown for Claude')
+  // the bar appears with the first snapshot, which may not have landed the instant the panel opens
+  ok(await waitFor(() => chat.eval(`!document.getElementById('modelbar').hidden`), 6000), 'the model/effort bar is shown for Claude')
   ok((await chat.eval(`document.getElementById('model').value`)) === 'haiku', 'model starts from settings.json (haiku)')
   const opts = await chat.eval(`[...document.querySelectorAll('#model option')].map(o => o.value)`)
   ok(['haiku', 'sonnet', 'opus', 'fable'].every((m) => opts.includes(m)), 'model choices include haiku, sonnet, opus, fable', opts.join(','))

@@ -163,10 +163,12 @@ Menu options: *Voice*, *Rest at home*, pause walking, and (macOS) *Bring the cat
 
 ### Help with what you are looking at
 
-Highlight something — a sentence in Chrome, an error in a terminal, a clause in a PDF — and press the **?** that appears next to him. He reads what you highlighted, takes a screenshot for
-context, works out what you probably need, and answers in a bubble beside himself. You never type a question. If he genuinely cannot tell what you want, he asks you one short thing instead.
+Highlight something — a sentence in Chrome, an error in a terminal, a clause in a PDF — and press the little **?** speech balloon beside him. He reads what you highlighted, takes a
+screenshot for context, works out what you probably need, and answers in a bigger balloon beside himself. You never type a question. If he genuinely cannot tell what you want, he asks you
+one short thing instead.
 
-* His button lights up on its own when you have something highlighted, so you can see he is ready.
+* **The balloon only appears when it is useful:** when you have something highlighted, or when your pointer is near him. The rest of the time he is just a cat on your desktop.
+* It turns gold on its own the moment you highlight something, so you can see he is ready.
 * **Nothing is sent until you press it.** He checks what is highlighted locally, every couple of seconds while he is awake (`assist.pollSeconds`), and that check reads the selection only — never the rest of the
   document, never window titles, never what you type. Checking stops entirely while he is asleep or hidden.
 * Reading the selection needs **Accessibility** permission on macOS (System Settings → Privacy & Security → Accessibility). He asks once, the first time you press the button. Refuse it and
