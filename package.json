@@ -1,6 +1,6 @@
 {
   "name": "deskpet",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "BETA: a 3D voxel desktop pet for macOS, Windows and Linux that talks to any AI, helps with whatever you highlight on screen, keeps out of your way, and has offline voices and a pet you redesign by asking",
   "private": true,
   "type": "module",
