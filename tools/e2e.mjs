@@ -169,7 +169,7 @@ try {
   } else ok((await pet.eval(`getComputedStyle(document.querySelector('#sprite .sheet')).animationName`)) !== 'none', 'sprite animation is running')
   ok(!stderr.includes('Could not register'), 'all three global shortcuts registered', stderr.split('\n').find((l) => l.includes('Could not register')))
   const saved = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8'))
-  ok(saved.shortcuts.toggleChat && saved.shortcuts.toggleListen && saved.voice.speakReplies === true && saved.voice.autoSend === false && saved.voice.allowServerRecognition === false && saved.sleepAfterMs === 300000, 'settings.json created with safe voice defaults')
+  ok(saved.shortcuts.toggleChat && saved.shortcuts.toggleListen && saved.voice.speakReplies === false && saved.voice.autoSend === false && saved.voice.allowServerRecognition === false && saved.sleepAfterMs === 300000, 'settings.json created with safe voice defaults')
   ok(electronWindows().length === 1, 'only the pet window exists before chat opens')
 
   if (is3d) {
@@ -420,6 +420,14 @@ try {
   ok(procs(HELPER) === 0, 'the microphone helper is gone as soon as listening stops')
   ok(lastMode() === 'curious', 'pet goes back to curious', lastMode())
 
+  // ---- spoken replies: off by default, switched on with the Sound button, and remembered ----
+  ok(sayCalls().length === 0, 'spoken replies are off by default: every reply so far was text only, no speech was generated', String(sayCalls().length))
+  ok((await chat.eval(`document.getElementById('mute').getAttribute('aria-pressed')`)) === 'true', 'the Sound button shows spoken replies off')
+  await chat.eval(`document.getElementById('mute').click()`)
+  ok((await chat.eval(`document.getElementById('mute').getAttribute('aria-pressed')`)) === 'false', 'the Sound button switches spoken replies on')
+  const prefsSpeak = () => { try { return JSON.parse(readFileSync(join(userData, 'prefs.json'), 'utf8')).speakReplies } catch { return undefined } }
+  ok((await waitFor(() => prefsSpeak() === true, 2000)) !== null && prefsSpeak() === true, 'the choice is remembered in prefs.json', String(prefsSpeak()))
+
   // ---- review, send, hear the reply ----
   t = Date.now()
   const sayBefore = sayCalls().length
@@ -475,6 +483,7 @@ try {
   const muteBefore = sayCalls().length
   await chat.eval(`document.getElementById('mute').click()`)
   ok((await chat.eval(`document.getElementById('mute').getAttribute('aria-pressed')`)) === 'true', 'mute button shows muted')
+  ok(prefsSpeak() === false, 'switching off is remembered too', String(prefsSpeak()))
   await say('quiet please')
   await waitIdleUi()
   await sleep(500)

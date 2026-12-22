@@ -213,7 +213,14 @@ const actions: MenuActions = {
     savePrefsNow()
     log('roam', { mode: roam })
   },
-  toggleMute: () => voice?.toggleMute(),
+  toggleMute: () => {
+    if (!voice) return
+    voice.toggleMute()
+    const on = !voice.muted
+    if (on && tts?.current instanceof LocalTts) tts.current.warmUp() // load the model now, so the first spoken reply is not delayed
+    savePrefsNow()
+    log('speak-replies', { on })
+  },
   testVoice: () => voice?.speakTest(),
   changePet: () => showPetDrawer(),
   resetPet: () => applyPet(null, 'Back to the default cat.'),
@@ -469,7 +476,7 @@ const menuInfo = (v: VoiceController): VoiceMenuInfo => ({
 })
 
 const savePrefsNow = (): void => {
-  prefsState = { ...prefsState, provider: settingsRef?.ai.provider ?? 'mock', model, ...(effort !== 'auto' ? { effort } : {}), bringWithMe, roam, rest: restAtHome }
+  prefsState = { ...prefsState, provider: settingsRef?.ai.provider ?? 'mock', model, ...(effort !== 'auto' ? { effort } : {}), bringWithMe, roam, rest: restAtHome, ...(voice ? { speakReplies: !voice.muted } : {}) }
   if (effort === 'auto') delete prefsState.effort
   try {
     savePrefs(prefsPath, prefsState)
@@ -980,7 +987,7 @@ function registerIpc(): void {
     else voice?.cancelListening()
   })
   ipcMain.on(Channels.chatMic, (e) => fromChat(e) && voice?.toggleListen())
-  ipcMain.on(Channels.chatMute, (e) => fromChat(e) && voice?.toggleMute())
+  ipcMain.on(Channels.chatMute, (e) => fromChat(e) && actions.toggleMute())
   ipcMain.on(Channels.chatOpenSettings, (e) => {
     if (!fromChat(e)) return
     // The URL is chosen here from the last error; the renderer cannot supply one.
@@ -1226,7 +1233,9 @@ app.whenReady().then(() => {
   voiceChoice = initialVoiceChoice(settings, prefsState, !sayBin)
   tts = new SwitchableTts(makeTts(voiceChoice))
   if (!sayBin) refreshSayVoices()
-  if (settings.voice.speakReplies && tts.current instanceof LocalTts) tts.current.warmUp() // load the model now, so the first reply is not delayed
+  // Spoken replies are off unless switched on: the menu's "Speak replies" choice (prefs.json) wins over settings.json.
+  const speakReplies = e2e && process.env['PET_SPEAK_REPLIES'] ? process.env['PET_SPEAK_REPLIES'] === '1' : (prefsState.speakReplies ?? settings.voice.speakReplies)
+  if (speakReplies && tts.current instanceof LocalTts) tts.current.warmUp() // load the model now, so the first reply is not delayed
   voice = new VoiceController({
     stt: makeStt(helperPath),
     tts,
@@ -1250,6 +1259,7 @@ app.whenReady().then(() => {
       session?.send(text)
     }
   })
+  voice.setMuted(!speakReplies)
 
   // Who answers is an explicit choice in settings.json ("ai.provider", set in the Set up drawer or by `npm run setup`). The default is the offline
   // demo, so a fresh install makes no network request at all.

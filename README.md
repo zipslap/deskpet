@@ -149,7 +149,7 @@ built, everything else the offline models), `apple` or `local`; `speech.model` p
 | Talk | 🎤 button or **Ctrl/Cmd+Alt+Shift+V** (Esc discards) |
 | Change your pet | 🐾 button, the menu, or say "turn my pet into…" |
 | Stop a reply or the voice | Stop button or Esc |
-| Mute spoken replies | 🔊 button or menu |
+| Spoken replies (off by default; remembered) | **Speak replies** in the right-click menu, or the 🔊 Sound button |
 | Help with what I highlighted | his **?** button, the menu, or **Ctrl/Cmd+Alt+Shift+A** — no question needed |
 | Share your screen (one message) | 📷 then type, `/screen <question>`, saying "look at my screen", or **Ctrl/Cmd+Alt+Shift+S** |
 | Model / effort | dropdowns, `/model <name>`, `/effort <level>` (Claude subscription only), or "switch to <model>" |
@@ -239,7 +239,7 @@ fall back with a warning on stderr; an unparsable file is left untouched.
   "shortcuts": { "toggleHide": "CommandOrControl+Alt+Shift+P", "toggleChat": "CommandOrControl+Alt+Shift+C", "toggleListen": "CommandOrControl+Alt+Shift+V",
                  "lookAtScreen": "CommandOrControl+Alt+Shift+S", "toggleWatch": "CommandOrControl+Alt+Shift+W", "assist": "CommandOrControl+Alt+Shift+A" },
   "sleepAfterMs": 300000,
-  "voice": { "speakReplies": true, "engine": "local", "local": { "model": "kokoro-multi-lang-v1_0", "sid": 3, "pitch": 1, "speed": 1, "python": "", "modelsDir": "" },
+  "voice": { "speakReplies": false, "engine": "local", "local": { "model": "kokoro-multi-lang-v1_0", "sid": 3, "pitch": 1, "speed": 1, "python": "", "modelsDir": "" },
              "voice": "", "rate": 185, "live": true, "locale": "en-US", "allowServerRecognition": false, "autoSend": false,
              "maxSpokenChars": 600, "maxListenSeconds": 30, "silenceMs": 1200 },
   "speech": { "engine": "auto", "model": "" },

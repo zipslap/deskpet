@@ -4,7 +4,7 @@
 //   npm run e2e:assist
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -67,7 +67,9 @@ const app = spawn(bin, ['preview'], {
     PET_FAKE_WINDOWS_FILE: windowsFile,
     PET_FAKE_SELECTION_FILE: selectionFile,
     PET_FAKE_CAPTURE: '1',
-    PET_SCREEN_PERMISSION: 'granted'
+    PET_SCREEN_PERMISSION: 'granted',
+    PET_SAY_BIN: join(process.cwd(), 'tools', 'fake-say.mjs'),
+    PET_FAKE_SAY_LOG: join(userData, 'say.log')
   },
   stdio: ['ignore', 'pipe', 'pipe']
 })
@@ -174,6 +176,7 @@ try {
     ok(/Help button: read 18 characters you highlighted/.test(log), 'the transcript records what was shared', JSON.stringify(log).slice(0, 300))
     chat.close()
   } else ok(false, 'the chat panel opens to show the transcript')
+  ok(!existsSync(join(userData, 'say.log')), 'spoken replies are off by default: the help bubble was text only, no speech was generated')
 } catch (err) {
   failures++
   console.log(`FAIL  threw: ${err.message}`)

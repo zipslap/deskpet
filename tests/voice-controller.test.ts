@@ -42,7 +42,7 @@ function setup(voice: Partial<VoiceSettings> = {}) {
   const pet: string[] = []
   const sent: string[] = []
   let before = 0
-  const settings: VoiceSettings = { ...DEFAULT_SETTINGS.voice, live: false, ...voice } // push-to-talk unless a test turns live on
+  const settings: VoiceSettings = { ...DEFAULT_SETTINGS.voice, live: false, speakReplies: true, ...voice } // push-to-talk unless a test turns live on; spoken replies on so the reading-aloud tests have something to hear
   const vc = new VoiceController({
     stt, tts, settings,
     onState: (s) => states.push(s),
@@ -251,6 +251,20 @@ describe('reading replies aloud', () => {
     expect(m.last().muted).toBe(true)
     m.vc.replyChunk('No sound. ')
     expect(m.tts.spoken).toEqual([])
+  })
+
+  it('with the default settings replies are text only: nothing is ever sent to the voice, start to end', () => {
+    const d = setup({ speakReplies: DEFAULT_SETTINGS.voice.speakReplies })
+    expect(d.last().muted).toBe(true)
+    d.vc.replyBegin()
+    d.vc.replyChunk('A whole reply. With two sentences. ')
+    d.vc.replyEnd(true)
+    expect(d.tts.spoken).toEqual([])
+    expect(d.pet).toEqual([])
+    d.vc.toggleMute() // "Speak replies" switched on
+    d.vc.replyBegin()
+    d.vc.replyChunk('Now out loud. ')
+    expect(d.tts.spoken).toEqual(['Now out loud.'])
   })
 
   it('"Test voice" speaks a fixed sentence', () => {

@@ -124,6 +124,12 @@ describe('prefs: where the cat lives and the panel size', () => {
 describe('prefs: resting', () => {
   it('round-trips rest and home; a bad home is ignored', () => {
     const p = join(dir, 'r.json')
+    savePrefs(p, { speakReplies: true })
+    expect(loadPrefs(p)).toEqual({ speakReplies: true })
+    savePrefs(p, { speakReplies: false })
+    expect(loadPrefs(p)).toEqual({ speakReplies: false })
+    writeFileSync(p, JSON.stringify({ speakReplies: 'yes' }))
+    expect(loadPrefs(p)).toEqual({})
     savePrefs(p, { rest: false, home: { x: 640, y: 480 } })
     expect(loadPrefs(p)).toEqual({ rest: false, home: { x: 640, y: 480 } })
     writeFileSync(p, JSON.stringify({ rest: 'yes', home: { x: 'a', y: 2 } }))

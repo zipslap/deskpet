@@ -55,7 +55,7 @@ const app = spawn('node_modules/.bin/electron-vite', ['preview'], {
     ...process.env,
     PET_E2E: '1', PET_DEBUG: '1', PET_USER_DATA: userData, PET_SLEEP_AFTER_MS: '600000', PET_REST: '0', PET_E2E_PORT: String(PORT),
     PET_STT_HELPER: join(process.cwd(), 'tools/fake-stt-helper.mjs'),
-    PET_SAY_BIN: join(process.cwd(), 'tools/fake-say.mjs'), PET_FAKE_SAY_LOG: sayLog, PET_FAKE_SAY_MS_PER_CHAR: '10',
+    PET_SPEAK_REPLIES: '1', PET_SAY_BIN: join(process.cwd(), 'tools/fake-say.mjs'), PET_FAKE_SAY_LOG: sayLog, PET_FAKE_SAY_MS_PER_CHAR: '10',
     // The app's own environment holds an API key and a cloud switch: the child must never see them.
     ...(REAL ? {} : { ANTHROPIC_API_KEY: 'sk-ant-e2e-must-not-leak', CLAUDE_CODE_USE_BEDROCK: '1' })
   },

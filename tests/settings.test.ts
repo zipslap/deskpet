@@ -51,9 +51,9 @@ describe('parseSettings: voice', () => {
     expect(bad.warnings).toHaveLength(7)
     expect(bad.settings.voice).toMatchObject({ live: true, engine: 'local', local: DEFAULT_SETTINGS.voice.local })
   })
-  it('has safe defaults: replies spoken, nothing auto-sent, recognition on-device only', () => {
+  it('has safe defaults: replies text only (not spoken), nothing auto-sent, recognition on-device only', () => {
     const v = parseSettings({}).settings.voice
-    expect(v).toMatchObject({ speakReplies: true, allowServerRecognition: false, autoSend: false, voice: '' })
+    expect(v).toMatchObject({ speakReplies: false, allowServerRecognition: false, autoSend: false, voice: '' })
   })
   it('accepts valid overrides', () => {
     const { settings, warnings } = parseSettings({

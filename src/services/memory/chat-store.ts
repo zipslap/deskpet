@@ -82,6 +82,8 @@ export interface Prefs {
   roam?: 'edges' | 'desktop' | 'dock' | 'perch'
   /** Rest at home when not in use (see cat.restAtHome). */
   rest?: boolean
+  /** Read replies aloud ("Speak replies" in the menu; wins over voice.speakReplies in settings.json). */
+  speakReplies?: boolean
   /** Where he rests: the window's top-left corner, as last set by dragging him while he rested. */
   home?: { x: number; y: number }
   /** The chat panel's size, as last set by the user. */
@@ -113,6 +115,7 @@ export function loadPrefs(path: string): Prefs {
       ...(isEffort(raw['effort']) ? { effort: raw['effort'] } : {}),
       ...(typeof raw['bringWithMe'] === 'boolean' ? { bringWithMe: raw['bringWithMe'] } : {}),
       ...(typeof raw['rest'] === 'boolean' ? { rest: raw['rest'] } : {}),
+      ...(typeof raw['speakReplies'] === 'boolean' ? { speakReplies: raw['speakReplies'] } : {}),
       ...(isPoint(raw['home']) ? { home: { x: Math.round(raw['home'].x), y: Math.round(raw['home'].y) } } : {}),
       ...(raw['roam'] === 'edges' || raw['roam'] === 'desktop' || raw['roam'] === 'dock' || raw['roam'] === 'perch' ? { roam: raw['roam'] } : {}),
       ...(size ? { chatSize: size } : {})

@@ -110,7 +110,7 @@ export function buildMenu(pet: PetController, actions: MenuActions, voice: Voice
     ...(voice.screenEnabled ? [{ label: 'Look at my screen…', click: actions.lookAtScreen, enabled: !pet.isHidden }] : []),
     ...(voice.screenEnabled && voice.watchAvailable ? [{ label: voice.watching ? '👁 Stop watching (pause)' : 'Watch for my rules', click: actions.toggleWatch }] : []),
     { type: 'separator' },
-    { label: voice.muted ? 'Unmute voice' : 'Mute voice', click: actions.toggleMute },
+    { label: 'Speak replies', type: 'checkbox', checked: !voice.muted, click: actions.toggleMute },
     { label: 'Set up AI and voices…', click: actions.setup, enabled: !pet.isHidden },
     { label: 'Change your pet…', click: actions.changePet, enabled: !pet.isHidden },
     { label: 'Reset pet to the default cat', click: actions.resetPet },

@@ -66,7 +66,7 @@ async function launch() {
     env: {
       ...process.env, PET_E2E: '1', PET_DEBUG: '1', PET_USER_DATA: userData, PET_SLEEP_AFTER_MS: '600000', PET_REST: '0', PET_E2E_PORT: String(PORT),
       PET_STT_HELPER: join(process.cwd(), 'tools/fake-stt-helper.mjs'),
-      PET_SAY_BIN: join(process.cwd(), 'tools/fake-say.mjs'), PET_FAKE_SAY_LOG: sayLog, PET_FAKE_SAY_MS_PER_CHAR: '1',
+      PET_SPEAK_REPLIES: '1', PET_SAY_BIN: join(process.cwd(), 'tools/fake-say.mjs'), PET_FAKE_SAY_LOG: sayLog, PET_FAKE_SAY_MS_PER_CHAR: '1',
       PET_FAKE_CAPTURE: '1', PET_SCREEN_PERMISSION: 'granted', PET_WINDOW_HELPER: join(process.cwd(), 'tools/fake-window-helper.mjs'), PET_FAKE_WINDOWS_FILE: winFile, PET_FAKE_PIXELS_FILE: pixFile, ...extraEnv
     },
     stdio: ['ignore', 'pipe', 'pipe']

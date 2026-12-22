@@ -4,7 +4,7 @@ import { COAT_NAMES, isCoatName, type CoatName } from '../../shared/cat3d/cat-mo
 import { PROVIDER_IDS, isSafeBaseUrl } from '../ai/presets'
 
 export interface VoiceSettings {
-  /** Read replies aloud (macOS `say`). The panel's speaker button toggles this at runtime. */
+  /** Read replies aloud. Off by default: replies are text only. "Speak replies" in the menu (or the panel's Sound button) toggles it, and that choice is remembered in prefs.json and wins. */
   speakReplies: boolean
   /** A `say` voice name, or "" for the system default. */
   voice: string
@@ -240,7 +240,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   sleepAfterMs: 5 * 60 * 1000,
   voice: {
-    speakReplies: true,
+    speakReplies: false,
     voice: '',
     rate: 185,
     locale: 'en-US',
