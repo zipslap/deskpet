@@ -1,31 +1,37 @@
 # Setting up DeskPet
 
-Written for DeskPet 0.14.0. Project page, downloads and full README: https://github.com/zipslap/deskpet
+Written for DeskPet 0.14.0. Project page: https://github.com/zipslap/deskpet
 
 ## Contents
 Install · Connect an AI · Voices and speech · Settings · What works where · Problems
 
-## Install
+## Install (optional)
 
-Send the user to the latest release, https://github.com/zipslap/deskpet/releases/latest, and tell them which file is theirs.
+Only needed to run the pet. Designing and checking looks works without it.
 
-| System | File | First launch |
+This skill covers one exact release, **v0.14.0**: https://github.com/zipslap/deskpet/releases/tag/v0.14.0
+
+Tell the user which file is theirs. They download it from that page themselves and check it before opening it.
+
+| System | File | SHA-256 |
 |---|---|---|
-| macOS, Apple Silicon | the `.dmg` ending in `arm64` | Drag to Applications. macOS blocks the first launch because the app is not signed with an Apple certificate. |
-| Windows, 64-bit | the `.exe` installer, or the `win.zip` | SmartScreen may say the publisher is unknown. |
-| Linux, 64-bit | the `.AppImage` | Make it executable, then run it. Needs a desktop session with a compositor. |
-| Mac with an Intel chip | none | Build from source (below). |
+| macOS, Apple Silicon | `DeskPet-0.14.0-arm64.dmg` | `84b82221ea2b6a52b77bdd321b9cd9b879299fc8e70626de8a4a54c03d3f5d0e` |
+| macOS, Apple Silicon (zip) | `DeskPet-0.14.0-arm64-mac.zip` | `596063773d1501515eac5899aa64c32cd8203447cd7a79c6f1c8c7cd1f95d789` |
+| Windows, 64-bit (installer) | `DeskPet.Setup.0.14.0.exe` | `853a6c4646abfae54d4979a272f3d649e109a10f80601dda58b69ec9a9b1837f` |
+| Windows, 64-bit (zip) | `DeskPet-0.14.0-win.zip` | `6571597fa639ed9f273f531eb41cafa2680fd945b348bf3864758ad3e48d721a` |
+| Linux, 64-bit | `DeskPet-0.14.0.AppImage` | `a05d06971ead253abf630f62ea3f989148084e67e87f58c066ec0adf2a94fb79` |
 
-About the warnings: explain that the builds are unsigned and made by the project's public release workflow, and let the user decide. If they want to go ahead, they do it themselves: on macOS, try to open the app, then System Settings → Privacy & Security → **Open Anyway** (older versions: right-click → **Open**); on Windows, **More info → Run anyway**. Do not switch off or bypass system protection for them.
+There is no ready-made build for Macs with an Intel chip.
 
-From source (Node 22.12 or newer; on a Mac also the Xcode command-line tools):
+To check a file, run the command for the system and compare the whole result with the table:
 
-```bash
-git clone https://github.com/zipslap/deskpet.git
-cd deskpet
-npm install
-npm start
-```
+- macOS: `shasum -a 256 <file>`
+- Windows (PowerShell): `Get-FileHash <file> -Algorithm SHA256` (capital letters are fine)
+- Linux: `sha256sum <file>`
+
+**If it does not match, stop.** The user should delete the file and not open it. For any other version these hashes do not apply: say so, and do not treat it as checked.
+
+The builds are not signed with an Apple or Microsoft certificate, so the system warns on first launch. Say this plainly and let the user decide. Do not switch off or bypass system protection for them. On Linux the AppImage needs permission to run and a desktop session with a compositor.
 
 A new install is an offline demo with canned replies. Click the pet to chat, right-click it for the menu.
 
@@ -84,6 +90,5 @@ Everything is available on macOS. On Windows and Linux the pet, chat, AI service
 | **?** ignores highlighted text on a Mac | System Settings → Privacy & Security → Accessibility → allow DeskPet |
 | Linux says "no secure storage" | Install gnome-keyring or KWallet |
 | No tray or menu-bar icon | Right-click the pet, or Ctrl/Cmd+Alt+Shift+C for the chat and Ctrl/Cmd+Alt+Shift+P to hide or show |
-| From source: `Error: Electron uninstall` | `node node_modules/electron/install.js` |
 
 If none of these fits, suggest reporting it on the project's issues page. The user should check that nothing private is in what they paste.
