@@ -22,18 +22,18 @@ DeskPet can also redesign itself: with an AI connected, the user can press the p
 A look is a JSON file of colours, simple 3D shapes and motion settings. It is data only and cannot run code.
 
 1. **Read the format.** Open `references/look-format.md` before writing any shapes. Coordinates and part names are specific to DeskPet.
-2. **Start from what is there.** To change an existing look, run `node scripts/pet.mjs show` and keep everything the user did not ask to change. `null` means the default black cat.
+2. **Start from what is there.** To change an existing look, run `node scripts/pet.js show` and keep everything the user did not ask to change. `null` means the default black cat.
 3. **Plan the body before the colours.** Write one sentence on what the subject has and lacks, and how it moves. A mermaid has a tail and no legs. A ghost has no legs and hovers. A penguin has flippers and waddles. Recolouring the cat is not a mermaid.
 4. **Decide, don't interrogate.** Ask one short question only if the request could mean two quite different designs. Choose colours, sizes and details yourself.
 5. **Write the file** in the user's current folder, named after the look, for example `penguin.deskpet.json`.
-6. **Check it:** `node scripts/pet.mjs check penguin.deskpet.json`. Fix what the message names and check again until it says OK.
+6. **Check it:** `node scripts/pet.js check penguin.deskpet.json`. Fix what the message names and check again until it says OK.
 7. **Review the design** against the checklist in `references/look-format.md`. The check only proves the file is valid, not that it looks right.
-8. **Apply it, if the user wants it on their pet now.** Ask them to quit DeskPet, because the app keeps the look in memory and would overwrite the change. Then run `node scripts/pet.mjs apply penguin.deskpet.json` and ask them to open DeskPet.
+8. **Apply it, if the user wants it on their pet now.** Ask them to quit DeskPet, because the app keeps the look in memory and would overwrite the change. Then run `node scripts/pet.js apply penguin.deskpet.json` and ask them to open DeskPet.
 9. **Ask how it looks.** You cannot see the pet. Adjust from what they say or from a screenshot they share.
 
-`node scripts/pet.mjs undo` goes back one look (up to 10), also with DeskPet closed. In the app, the paw panel has **Undo** and **Default cat**.
+`node scripts/pet.js undo` goes back one look (up to 10), also with DeskPet closed. In the app, the paw panel has **Undo** and **Default cat**.
 
-The script needs Node 18 or newer. It makes no network requests and writes only `pet.json` in DeskPet's data folder. If the user has no Node, still write the look file and check it by hand against the limits in the reference, tell them it has not been machine-checked, and offer the paw button as the simple route.
+The script needs Node 20.19 or newer. It makes no network requests and writes only `pet.json` in DeskPet's data folder. If the user has no Node, still write the look file and check it by hand against the limits in the reference, tell them it has not been machine-checked, and offer the paw button as the simple route.
 
 ## Rules
 

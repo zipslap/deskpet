@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // DeskPet look tool: check a look file, apply it, undo it, or show the current one. No network, no dependencies.
-//   node pet.mjs check <look.json>
-//   node pet.mjs apply <look.json>     (DeskPet must be closed)
-//   node pet.mjs undo                  (DeskPet must be closed)
-//   node pet.mjs show
+//   node pet.js check <look.json>
+//   node pet.js apply <look.json>     (DeskPet must be closed)
+//   node pet.js undo                  (DeskPet must be closed)
+//   node pet.js show
 // It reads and writes one file only: pet.json in DeskPet's data folder. The rules mirror DeskPet 0.14.0.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -134,7 +134,7 @@ function writeState(file, state) {
 
 function main([command, path]) {
   const load = () => {
-    need(path, `Usage: node pet.mjs ${command} <look.json>`)
+    need(path, `Usage: node pet.js ${command} <look.json>`)
     const raw = JSON.parse(readFileSync(path, 'utf8'))
     need(isObj(raw) && ['palette', 'parts', 'hide', 'scale', 'motion'].some((k) => k in raw), `${path} has no look in it (palette, parts, hide, scale or motion).`)
     return parseLook(raw)
@@ -143,7 +143,7 @@ function main([command, path]) {
   const folder = dataFolder()
   const file = join(folder, 'pet.json')
   if (command === 'show') return console.log(JSON.stringify(readState(file).current, null, 2))
-  need(command === 'apply' || command === 'undo', 'Usage: node pet.mjs check|apply <look.json>, or undo, or show')
+  need(command === 'apply' || command === 'undo', 'Usage: node pet.js check|apply <look.json>, or undo, or show')
   const look = command === 'apply' ? load() : null
   need(existsSync(folder), `No DeskPet data folder at ${folder}. Open DeskPet once, then quit it and try again.`)
   const running = isRunning()
@@ -160,6 +160,6 @@ function main([command, path]) {
   console.log(`Went back to "${previous?.name ?? 'the default cat'}". Open DeskPet to see it.`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = 1 }
 }
